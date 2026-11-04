@@ -20,8 +20,7 @@ import {
   tariffLane,
   priceNote,
   forecastNote,
-  windowNotes,
-  windowBands,
+  windowLanes,
 } from './sent'
 
 const TZ = 'Europe/Tallinn'
@@ -133,13 +132,29 @@ describe('the sent payload on a time axis', () => {
     expect(loadWindow(axis, load({ end_timesteps: 0 }))).toEqual([ANCHOR, ANCHOR + 16 * 900])
     const off = load({ on: false, nominal_power_w: 0, operating_hours: 0, end_timesteps: 0 })
     expect(loadWindow(axis, off)).toEqual([ANCHOR, ANCHOR + 6 * 900])
-    // the window is hatched on the chart for a load that is on, and named at its start
-    expect(windowBands(axis, [load(), off])).toEqual([{ from: ANCHOR, to: ANCHOR + 5400, color: '--q-ev' }])
-    expect(windowNotes(axis, [load(), off], TZ).map((n) => n.text)).toEqual(['EV · 11.00 kW for 0.45 h, by Sun 22:30'])
+    // a load that is on gets a lane under the chart over its window, not a band across the plot
+    expect(windowLanes(axis, [load(), off], TZ)).toEqual([
+      {
+        label: 'EV',
+        spans: [
+          {
+            from: ANCHOR,
+            to: ANCHOR + 5400,
+            color: '--tint-green',
+            ink: '--on-green',
+            text: 'by Sun 22:30',
+            long: 'may run · 11.00 kW for 0.45 h, by Sun 22:30',
+          },
+        ],
+      },
+    ])
     // a first allowed timestep moves the window's start
     const later = load({ start_timesteps: 2 })
     expect(loadWindow(axis, later)).toEqual([ANCHOR + 1800, ANCHOR + 5400])
-    expect(windowNotes(axis, [later], TZ).map((n) => n.text)).toEqual(['EV · 11.00 kW for 0.45 h, Sun 21:30–22:30'])
+    expect(windowLanes(axis, [later], TZ)[0]?.spans[0]?.long).toBe('may run · 11.00 kW for 0.45 h, Sun 21:30–22:30')
+    expect(loadExtras(axis, [later], ANCHOR + 1800)).toEqual([
+      { name: 'EV', value: 'may run 11.00 kW for 0.45 h', color: '--q-ev', hatch: false },
+    ])
     expect(loadExtras(axis, [off], ANCHOR + 900)).toEqual([{ name: 'EV', value: 'off: 0 W', color: '--q-ev', hatch: true }])
     expect(loadExtras(axis, [off], ANCHOR + 6 * 900)).toEqual([])
   })
@@ -281,7 +296,7 @@ describe('sentHeads', () => {
       'end_timesteps_of_each_deferrable_load',
       'start_timesteps_of_each_deferrable_load',
     ])
-    expect(heads.load.keys.map((k) => k.label)).toEqual(['forecast', 'measured', 'EV window'])
+    expect(heads.load.keys.map((k) => k.label)).toEqual(['forecast', 'measured'])
     expect(heads.soc.keys.map((k) => k.label)).toEqual(['measured', 'soc_init → soc_final', 'limits 10–100 %'])
   })
 

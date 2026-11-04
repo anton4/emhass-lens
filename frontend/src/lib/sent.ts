@@ -3,7 +3,7 @@
 // Lanes under the charts show the tariff period, the export limit, the horizon and each deferrable load's window; the
 // PV chart labels each day's total.
 
-import type { ChartHatch, ChartLane, ChartNote, ChartOverlay } from '../components/charts/TimeChart'
+import type { ChartLane, ChartNote, ChartOverlay } from '../components/charts/TimeChart'
 import type { PopupExtra } from '../components/charts/cursorStore'
 import type { HorizonOption, SentDeferrable, SentInputs } from '../api/types'
 import { isForecast, periodLabel, periodLane } from './prices'
@@ -120,18 +120,10 @@ export function loadWindow(axis: SentAxis, load: SentDeferrable): [number, numbe
   return [start, steps > 0 ? Math.min(axis.endS, axis.anchorS + steps * SLOT_S) : axis.endS]
 }
 
-/** The windows of the deferrable loads that are on, hatched across the house load chart in the EV's colour. */
-export function windowBands(axis: SentAxis, loads: readonly SentDeferrable[]): ChartHatch[] {
-  return loads.flatMap((load) => {
-    if (!load.on) return []
-    const [from, to] = loadWindow(axis, load)
-    return to > from ? [{ from, to, color: '--q-ev' }] : []
-  })
-}
-
-/** Each load that is on, named at its window's start on a pill: "EV · 11.00 kW for 2.5 h, Sat 01:00–07:00", or "…, by
- *  Sat 07:00" when it may start at once. */
-export function windowNotes(axis: SentAxis, loads: readonly SentDeferrable[], timeZone: string): ChartNote[] {
+/** A lane under the house load chart for each load that is on, spanning where EMHASS may run it: "may run · 11.00 kW
+ *  for 3.35 h, by Thu 07:15" (or "…, Sat 01:00–07:00" with a first allowed timestep). Not drawn across the plot:
+ *  the load runs for its hours somewhere inside the window, not all through it. */
+export function windowLanes(axis: SentAxis, loads: readonly SentDeferrable[], timeZone: string): ChartLane[] {
   return loads.flatMap((load) => {
     if (!load.on) return []
     const [from, to] = loadWindow(axis, load)
@@ -139,13 +131,8 @@ export function windowNotes(axis: SentAxis, loads: readonly SentDeferrable[], ti
     const when = from > axis.anchorS ? `${dayTime(from, timeZone)}–${clock(to, timeZone)}` : `by ${dayTime(to, timeZone)}`
     return [
       {
-        t: from,
-        value: 0,
-        top: true,
-        look: 'pill' as const,
-        align: 'right' as const,
-        text: `${load.name} · ${loadAsk(load)}, ${when}`,
-        color: '--ink-2',
+        label: load.name,
+        spans: [{ from, to, color: '--tint-green', ink: '--on-green', text: when, long: `may run · ${loadAsk(load)}, ${when}` }],
       },
     ]
   })
@@ -225,7 +212,7 @@ export function loadExtras(axis: SentAxis, loads: readonly SentDeferrable[], t: 
   return loads.flatMap((load) => {
     const [from, to] = loadWindow(axis, load)
     if (t < from || t >= to) return []
-    return [{ name: load.name, value: load.on ? loadAsk(load) : 'off: 0 W', color: '--q-ev', hatch: !load.on }]
+    return [{ name: load.name, value: load.on ? `may run ${loadAsk(load)}` : 'off: 0 W', color: '--q-ev', hatch: !load.on }]
   })
 }
 
@@ -480,7 +467,6 @@ export function sentHeads(
       keys: [
         { label: sent ? 'sent' : 'forecast', color: '--q-load', look: 'area' },
         ...past('--q-load'),
-        ...windows.map((d) => ({ label: `${d.name} window`, color: '--q-ev', look: 'hatch' as const })),
       ],
     },
     soc: {

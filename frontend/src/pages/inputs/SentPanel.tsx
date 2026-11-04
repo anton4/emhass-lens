@@ -39,8 +39,7 @@ import {
   socNotes,
   socOverlays,
   tariffLane,
-  windowBands,
-  windowNotes,
+  windowLanes,
 } from '../../lib/sent'
 import { eurTick, formatAge, formatPower, isNumber, priceFactor, type PriceUnit } from '../../lib/units'
 import { Breakable, Tile } from './Tile'
@@ -321,8 +320,7 @@ function SentView({
             yFormat={kwTick}
             fit={POWER_FIT}
             height={200}
-            hatches={charts.loadWindows}
-            notes={charts.loadNotes}
+            lanes={charts.loadLanes}
             popup={charts.loadPopup}
             legend={false}
           />
@@ -764,8 +762,7 @@ function buildCharts(data: SentInputs, unit: PriceUnit) {
     pvNotes: pvNotes(pvDays(axis, pvValues, tz)),
     sentPopup: { tag: sentTag('sent') },
     load,
-    loadWindows: windowBands(axis, data.deferrables),
-    loadNotes: windowNotes(axis, data.deferrables, tz),
+    loadLanes: windowLanes(axis, data.deferrables, tz),
     loadPopup: { tag: sentTag(loadTag), extra: (t: number) => loadExtras(axis, data.deferrables, t) },
     soc,
     socOverlays: socOverlays(axis, data),
