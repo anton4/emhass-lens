@@ -89,6 +89,12 @@ class InputsService:
                 )
             )
         pv = self.c.extras["pv"].current()
+        cap_entity = settings.charger.entities.max_solar_current_number
+        ev_current_cap = (
+            read_number("ev_current_cap", cap_entity, ha.state(cap_entity), now)
+            if settings.charger.mode != "off" and cap_entity
+            else None
+        )
         return MpcInputs(
             taken_at=now,
             prices=prices,
@@ -101,6 +107,7 @@ class InputsService:
             issues=tuple(issues),
             # the parity build must match the HACS integration's payload, which never reserved anything
             ev_reserve=None if legacy_compat else self.c.extras["charger"].pv_reserve(now, pv),
+            ev_current_cap=ev_current_cap,
         )
 
 

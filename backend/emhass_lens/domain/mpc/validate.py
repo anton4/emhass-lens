@@ -63,4 +63,31 @@ def validate(result: BuildResult, inputs: MpcInputs, settings: Settings) -> list
                     f"{name}: deadline step {end} is beyond the horizon ({result.horizon}); EMHASS will ignore it",
                 )
             )
+
+    cap_issue = _ev_power_above_cap(inputs, settings)
+    if cap_issue is not None:
+        issues.append(cap_issue)
     return issues
+
+
+def _ev_power_above_cap(inputs: MpcInputs, settings: Settings) -> Issue | None:
+    """The charger follows p_deferrable0 but never goes above its maximum current. If load 0's power is more than
+    that current can draw, EMHASS plans with energy, grid and battery flows that won't happen."""
+    cap = inputs.ev_current_cap
+    if cap is None or not inputs.deferrables or not isinstance(cap.value, float) or cap.issue:
+        return None
+    ev = inputs.deferrables[0]
+    if ev.enabled.value is not True:
+        return None
+    limits = settings.charger.limits
+    amps = min(round(cap.value), limits.max_current_a)
+    reachable_w = amps * limits.w_per_amp
+    if ev.nominal_power_w <= reachable_w + limits.w_per_amp / 2:  # within the rounding to whole amps
+        return None
+    return Issue(
+        "warning",
+        "ev_power_above_cap",
+        f"{ev.name}: the plan assumes {ev.nominal_power_w / 1000:.1f} kW, but the charger is capped at {amps} A "
+        f"≈ {reachable_w / 1000:.1f} kW, so the car gets less energy than EMHASS plans",
+        hint=f"Raise {cap.source} or set {ev.name}'s power under Settings → Inputs to {reachable_w} W.",
+    )

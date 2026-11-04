@@ -61,6 +61,7 @@ class MpcInputs:
     extend_days: int
     issues: tuple[Issue, ...] = field(default_factory=tuple)
     ev_reserve: EvReserve | None = None  # PV the EV takes from excess solar, kept out of what EMHASS plans with
+    ev_current_cap: Reading | None = None  # the charger's maximum-current helper; None while charger control is off
 
 
 def read_number(

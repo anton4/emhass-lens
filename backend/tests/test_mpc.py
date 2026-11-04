@@ -380,3 +380,44 @@ def test_charge_power_derating_is_planned_without() -> None:
     keep = Settings.model_validate({"emhass": {"extra_runtime_params": derating}})
     mine = build(inputs, anchor, slot_floor(now), keep, emhass_config=derating)
     assert mine.payload["battery_charge_power_derating"] == [[0.89, 0.5], [0.96, 0.14]]  # Extra runtime parameters win
+
+
+def _cap(state: str, now: datetime) -> Reading:
+    return read_number("ev_current_cap", "input_number.ev_max_solar_current", {"state": state}, now)
+
+
+@pytest.mark.parametrize(
+    ("cap", "ev_on", "warned"),
+    [
+        ("11", True, True),  # 11 kW plan, 11 A ≈ 7.6 kW: the charger can't follow the plan
+        ("16", True, False),  # 16 A ≈ 11.04 kW covers 11 kW
+        ("11", False, False),  # the EV isn't in the plan
+        ("unavailable", True, False),  # an unreadable cap isn't guessed at
+    ],
+)
+def test_ev_power_above_the_charger_cap_is_a_warning(cap: str, ev_on: bool, warned: bool) -> None:
+    now = utc(2026, 10, 9, 11, 13, 0)
+    inputs = replace(inputs_at(now, ev_on=ev_on), ev_current_cap=_cap(cap, now))
+    result = build(inputs, anchor_slot(now, "nearest"), slot_floor(now), Settings())
+    issues = [i for i in validate(result, inputs, Settings()) if i.code == "ev_power_above_cap"]
+    assert bool(issues) == warned
+    if warned:
+        assert issues[0].level == "warning"
+        assert "11.0 kW" in issues[0].message and "11 A ≈ 7.6 kW" in issues[0].message
+        assert issues[0].hint is not None and "7590 W" in issues[0].hint
+
+
+def test_ev_cap_also_respects_the_never_set_more_than_limit() -> None:
+    now = utc(2026, 10, 9, 11, 13, 0)
+    inputs = replace(inputs_at(now, ev_on=True), ev_current_cap=_cap("32", now))
+    settings = Settings.model_validate({"charger": {"limits": {"max_current_a": 10}}})
+    result = build(inputs, anchor_slot(now, "nearest"), slot_floor(now), settings)
+    issues = [i for i in validate(result, inputs, settings) if i.code == "ev_power_above_cap"]
+    assert len(issues) == 1 and "10 A" in issues[0].message
+
+
+def test_no_ev_cap_check_while_charger_control_is_off() -> None:
+    now = utc(2026, 10, 9, 11, 13, 0)
+    inputs = inputs_at(now, ev_on=True)  # ev_current_cap is None
+    result = build(inputs, anchor_slot(now, "nearest"), slot_floor(now), Settings())
+    assert not [i for i in validate(result, inputs, Settings()) if i.code == "ev_power_above_cap"]
