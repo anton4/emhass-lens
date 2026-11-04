@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.9
+
+Ready for EMHASS 0.18.8, now the recommended version.
+- MPC: EMHASS 0.18.8 refuses its ML load forecast when the house load sensor's recent history can't be trusted. That happens with a gap of a quarter-hour or more in the model's last window (3 days with the default lags), a short or stale history, or a sensor that stopped reporting, and it fails the whole run. EMHASS Lens now sends that run again at once with the naive load forecast (yesterday's load), says so in the run's summary, and shows *EMHASS refused its ML load forecast* on Health for two hours. A cost-function comparison stops at the refusal.
+- MPC: with EMHASS 0.18.8 a tuned load model forecasts the whole horizon, so a horizon cut learnt from an older version no longer applies.
+- MPC: since EMHASS 0.18.7 a solve that reaches its time limit keeps the feasible plan it found by then (EMHASS reports "Optimal (Incumbent)") instead of failing; EMHASS Lens takes that plan like any other.
+- Health: 0.18.8 is the recommended EMHASS version. It lines the ML load forecast up with the plan on UTC instants, so the load isn't an hour off around DST changes.
+
 ## 0.5.8
 
 - Inputs: a deferrable load's window is a lane under the house load chart ("EV · may run · 11.00 kW for 3.35 h, by Thu 07:15") instead of a band across the chart, which read as 11 kW all the way from the anchor to the deadline. The plan's actual charge is on the Plan and EV charger pages.

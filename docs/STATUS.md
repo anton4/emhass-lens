@@ -52,13 +52,42 @@ entry below.
 
 ## Open questions to verify on the real Home Assistant
 These come from docs/PLAN.md §10:
-1. The deployed EMHASS version (need ≥ 0.17.9 for `/api/v1/plan`, ≥ 0.18.2 avoids the grid-boundary waits, 0.18.6 recommended), and the address the App can reach it on.
+1. The deployed EMHASS version (need ≥ 0.17.9 for `/api/v1/plan`, ≥ 0.18.2 avoids the grid-boundary waits, 0.18.8 recommended), and the address the App can reach it on.
 2. Whether Server-Sent Events stream through Ingress without buffering (the status chip's panel says "Live updates" when they do). If they don't, every page keeps its timers and the Logs page polls `/api/logs` every 5 s (since 0.3.20).
 3. Whether Mosquitto is installed (needed for Phase 3).
 4. Your live tariff values: Võrk 4? Is excise 0.21 c or 0.307 c?
 5. The Elektrilevi night window in summer: wall-clock 22–07, or winter-time 23–08?
 
 ## Log
+
+### 2026-11-04: EMHASS 0.18.8 taken in; EV checks (0.5.7–0.5.9)
+- **Read:** the 0.18.8 release, PRs #1259 (ML load forecast), #1262 (MIP gap), #1266 (battery availability),
+  #1283 and #1255, and `forecast.py` / `retrieve_hass.py` at v0.18.8. Safe to update; nothing the App sends changes
+  meaning.
+- **What applies:** the ML load forecast (always sent as `mlforecaster`) is fail-closed now. A whole step
+  unavailable/unknown inside the model's last window (num_lags = 288 slots, 3 days), a short, stale or irregular
+  history, or a live `last_reported` older than the last completed bucket fails the whole naive-mpc-optim. History
+  and predictions are aligned on UTC instants (DST-safe), and a tuned model predicts the whole grid (the
+  "Unable to obtain … lags_opt values" error is gone).
+- **What doesn't:** an explicit MIP gap of 0 now reaches HiGHS (the App's `retry_mip_gap` is ≥ 0.001); cvxpy < 1.10;
+  sequence-load publishing, VictoriaMetrics labels, the weather fetch retry and the config page. Not taken in:
+  per-battery availability windows (V2G/DC cars as a second battery). The ABB Terra AC charger can't discharge,
+  and its 6 A floor can't be modelled as a battery.
+- **Changes:** `domain/mpc/ml_refusal.py` reads the refusal; `MpcService._send` sends the run again with
+  `load_forecast_method: naive` (artifacts `request_retry`/`response_retry`, a summary note, `ml.refused` in kv). The
+  cost-function comparison stops at a refusal; Health rule `ml.history_refused` for 2 h. `MlService.model_steps`
+  ignores a cap learnt from older versions on ≥ 0.18.8. `RECOMMENDED_VERSION` 0.18.8; e2e default image v0.18.8.
+- **Found by e2e:** since 0.18.7 EMHASS keeps a feasible plan found before `lp_solver_timeout` ("Accepting
+  time-limited solution … feasible incumbent", `optim_status` "Optimal (Incumbent)") instead of failing the run, so
+  the e2e check that forced a failed run with a 0.001 s limit failed on 0.18.7 and 0.18.8. On ≥ 0.18.7 it now checks
+  that the time-limited plan is kept, and fails a run with a load list shorter than the horizon instead.
+  `solver_budget.timed_out` only looks at runs EMHASS records as errors, so an accepted incumbent isn't retried.
+- **Verified:** 503 backend tests, ruff, pyright, openapi unchanged. e2e 26/26 on EMHASS 0.18.8 and 0.18.7, 25/25
+  on 0.18.6. The ML refusal can't be forced in e2e (a test HA has no load history; the live run sends a load list),
+  so it's covered by `tests/test_ml_refusal.py` with EMHASS 0.18.8's messages.
+- **Earlier the same day:** 0.5.7 warns (`ev_power_above_cap`) when load 0's power is above what the charger's
+  current cap allows (the user's EV: 11 kW planned, 11 A ≈ 7.6 kW delivered). 0.5.8 draws the deferrable-load window
+  as a lane under the house load chart; the full-height band read as 11 kW from the anchor to the deadline.
 
 ### 2026-10-27: 26.10 checked against Qilowatt; market day download (0.5.6)
 - **Compared** emhass-lens's command spans (baseline, measured), the mFRR Profit Tracker and Qilowatt's revenue and
