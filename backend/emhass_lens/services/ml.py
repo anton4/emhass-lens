@@ -20,6 +20,9 @@ FIT_KEY = "ml.last_fit"
 STEPS_KEY = "ml.model_steps"  # {steps, wanted, seen_at}: EMHASS's load model forecasts fewer slots than the horizon
 AUTO_KEY = "ml.auto_fit"  # {at, reason, fault, ok}: the last automatic fit attempt
 STEPS_MAX_AGE = timedelta(hours=24)  # then the full horizon is tried again (a refit outside the App would go unseen)
+FULL_HORIZON_VERSION = (0, 18, 8)  # a tuned model forecasts the whole grid, not just its lags_opt steps
+REFUSED_KEY = "ml.refused"  # {at, reason, run_id}: EMHASS last refused its ML load forecast (0.18.8+)
+REFUSED_SHOWN = timedelta(hours=2)
 
 
 class MlService:
@@ -27,6 +30,8 @@ class MlService:
         self.c = c
         self._steps: dict[str, Any] | None = None
         self._steps_loaded = False
+        self._refused: dict[str, Any] | None = None
+        self._refused_loaded = False
         self._auto: asyncio.Task[None] | None = None
 
     # --- automatic fit (domain/ml_schedule.py decides when) ----------------------------------------------
@@ -90,6 +95,9 @@ class MlService:
         known = self._short()
         if not known:
             return None
+        version = self.c.extras["emhass"].version_tuple
+        if version is not None and version >= FULL_HORIZON_VERSION:
+            return None  # learnt from an older EMHASS
         seen = parse_iso(known.get("seen_at"))
         if seen is None or now - seen > STEPS_MAX_AGE:
             return None
@@ -98,6 +106,19 @@ class MlService:
     def short_info(self, now: datetime) -> dict[str, Any] | None:
         known = self._short()
         return known if known and self.model_steps(now) is not None else None
+
+    # --- EMHASS refusing its ML forecast from untrustworthy history (domain/mpc/ml_refusal.py) ---------------
+    def refused_info(self, now: datetime) -> dict[str, Any] | None:
+        """The last refusal, while it is recent enough to show."""
+        if not self._refused_loaded:
+            self._refused, self._refused_loaded = self.c.kv_get(REFUSED_KEY), True
+        at = parse_iso((self._refused or {}).get("at"))
+        return self._refused if at is not None and now - at <= REFUSED_SHOWN else None
+
+    async def note_refused(self, reason: str, run_id: int | None) -> None:
+        value = {"at": iso(self.c.clock.now()), "reason": reason, "run_id": run_id}
+        self._refused, self._refused_loaded = value, True
+        await self.c.app_db.run(self.c.kv_set, REFUSED_KEY, value)
 
     async def learn_steps(self, steps: int, wanted: int) -> None:
         value = {"steps": steps, "wanted": wanted, "seen_at": iso(self.c.clock.now())}

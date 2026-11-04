@@ -26,9 +26,11 @@ def test_version_advice_steps_through_the_0_18_releases() -> None:
     assert by_key(run_checks(BASE, "0.18.1", settings, None))["version"].status == "warning"
     older = by_key(run_checks(BASE, "0.18.3", settings, None))["version"]
     assert older.status == "info"
-    assert "0.18.6" in older.expected
+    assert "0.18.8" in older.expected
     assert by_key(run_checks(BASE, "0.18.5", settings, None))["version"].status == "info"
-    assert by_key(run_checks(BASE, "v0.18.6", settings, None))["version"].status == "ok"
+    one_grid = by_key(run_checks(BASE, "v0.18.7", settings, None))["version"]
+    assert one_grid.status == "info" and "naive load forecast" in one_grid.explanation
+    assert by_key(run_checks(BASE, "v0.18.8", settings, None))["version"].status == "ok"
     assert worst(run_checks(BASE, "0.18.3", settings, None)) == "ok"  # info never blocks
 
 

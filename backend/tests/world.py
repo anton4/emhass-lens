@@ -74,6 +74,7 @@ class World:
         default_factory=lambda: {"slug": "local_emhass_lens", "state": "started"}
     )  # /addons/self/info (version, version_latest, update_available ...)
     emhass_model_steps: int | None = None  # a tuned load model: runs with a longer horizon fail (fit resets it)
+    emhass_ml_refuses: bool = False  # 0.18.8+: the ML load forecast is refused (stale house load history)
     emhass_health_timeout: bool = False  # /healthz doesn't answer in time (EMHASS busy computing)
     emhass_fail_live: bool = False  # optimisations without a costfun parameter (the live one) end in an error
     # a slow solver: seconds a cost function needs at EMHASS's usual 1 % gap; a payload limit below that times out
@@ -160,6 +161,12 @@ class World:
             steps = self.emhass_model_steps
             if name == "naive-mpc-optim" and steps is not None and payload["prediction_horizon"] > steps:
                 return httpx.Response(400, json=short_model_log(steps, payload["prediction_horizon"]))
+            if name == "naive-mpc-optim" and self.emhass_ml_refuses and payload.get("load_forecast_method") != "naive":
+                now = self.clock_now() if self.clock_now else datetime.now(UTC)
+                stamp = now.astimezone(UTC).isoformat()
+                self.emhass_last_run = {"status": "error", "timestamp": stamp, "error_message": "load forecast failed"}
+                self.emhass_result_ok = False
+                return httpx.Response(400, json=ml_refused_log())
             if name == "naive-mpc-optim":
                 now = self.clock_now() if self.clock_now else datetime.now(UTC)
                 stamp = now.astimezone(UTC).isoformat()
@@ -316,6 +323,24 @@ def timed_out_log(entity_save: bool) -> list[str]:
         "WARNING - emhass.web_server - Cost function cannot be evaluated or Infeasible/Unbounded",
     ]
     return [*lines, NOTHING_TO_PUBLISH] if entity_save else lines
+
+
+ML_REFUSAL = (
+    "ML load history is missing, stale or irregular: sensor.house_power_without_deferrable was unavailable or "
+    "unknown during 3 of the last 288 samples, which would be interpolated into the model's input. Refusing to "
+    "forecast from invented observations."
+)
+
+
+def ml_refused_log() -> list[str]:
+    """EMHASS 0.18.8's answer when it refuses its ML load forecast."""
+    return [
+        "INFO - emhass.web_server - Setting up needed data",
+        "INFO - emhass.web_server - Retrieving weather forecast data using method = list",
+        f"ERROR - emhass.web_server - {ML_REFUSAL}",
+        "ERROR - emhass.web_server - Unable to get sensor power photovoltaics, or sensor power load no var loads. "
+        "Check HA sensors and their daily data",
+    ]
 
 
 def short_model_log(steps: int, wanted: int) -> list[str]:

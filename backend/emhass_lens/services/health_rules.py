@@ -416,6 +416,21 @@ def evaluate(c: Container, now: datetime) -> list[Problem]:
                 "#/health",
             )
         )
+    refused = x["ml"].refused_info(now)
+    if refused:
+        out.append(
+            Problem(
+                "ml.history_refused",
+                "warning",
+                "EMHASS refused its ML load forecast",
+                f"{refused.get('reason')} Run #{refused.get('run_id')} planned with the naive load forecast "
+                "(yesterday's load) instead; the next runs try the ML forecast again.",
+                "Check that the house load sensor reports and had no gap of a quarter-hour or more in the model's "
+                "last window (num_lags slots back, 3 days by default). If gaps are common, lower Lags under "
+                "Settings → EMHASS → ML load forecast and run Fit.",
+                f"#/runs/{refused.get('run_id')}",
+            )
+        )
     outputs = x["outputs"]
     if (
         outputs.enabled()

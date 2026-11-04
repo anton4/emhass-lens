@@ -10,8 +10,13 @@ from emhass_lens.settings.model import Settings
 
 MIN_VERSION = (0, 17, 9)  # GET /api/v1/plan
 RACE_FIXED_VERSION = (0, 18, 2)
-RECOMMENDED_VERSION = (0, 18, 6)  # one time grid per request (runtime lists and plan agree across DST)
+ONE_GRID_VERSION = (0, 18, 6)  # one time grid per request (runtime lists and plan agree across DST)
+RECOMMENDED_VERSION = (0, 18, 8)  # ML load forecast on UTC instants across DST; stale load history refused
 PUBLISH_ON_BOUNDARY_VERSION = (0, 18, 6)  # continual_publish wakes at slot boundaries, not every minute
+ML_ADVICE = (
+    "0.18.8 lines the ML load forecast up with the plan on UTC instants, so it isn't an hour off around DST changes, "
+    "and refuses load history it can't trust; EMHASS Lens then plans that run with the naive load forecast."
+)
 
 
 @dataclass(frozen=True)
@@ -66,22 +71,26 @@ def run_checks(
                 "windows (Settings → EMHASS → Grid-boundary guard).",
             )
         )
-    elif ver < RECOMMENDED_VERSION:
+    elif ver < ONE_GRID_VERSION:
         checks.append(
             Check(
                 "version",
                 "EMHASS version",
                 "info",
-                "≥ 0.18.6 recommended",
+                "≥ 0.18.8 recommended",
                 version or "?",
                 "Works. 0.18.6 reads the clock once per request, so the lists EMHASS Lens sends and the plan "
                 "share one time grid, and keeps forecast values on their instants across DST changes. 0.18.5 "
                 "keeps the MPC horizon right across DST changes and reports Optimal_Inaccurate solutions as ok "
-                "instead of error.",
+                "instead of error. " + ML_ADVICE,
             )
         )
+    elif ver < RECOMMENDED_VERSION:
+        checks.append(
+            Check("version", "EMHASS version", "info", "≥ 0.18.8 recommended", version or "?", "Works. " + ML_ADVICE)
+        )
     else:
-        checks.append(Check("version", "EMHASS version", "ok", "≥ 0.18.6", version or "?", "Supported."))
+        checks.append(Check("version", "EMHASS version", "ok", "≥ 0.18.8", version or "?", "Supported."))
 
     if not config:
         checks.append(
