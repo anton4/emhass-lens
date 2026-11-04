@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.8
+
+- Inputs: a deferrable load's window is a lane under the house load chart ("EV · may run · 11.00 kW for 3.35 h, by Thu 07:15") instead of a band across the chart, which read as 11 kW all the way from the anchor to the deadline. The plan's actual charge is on the Plan and EV charger pages.
+
 ## 0.5.7
 
 - MPC: a run warns when the EV's power (deferrable load 0) is more than the charger can draw at its maximum current: the lower of the maximum-current helper and "Never set more than", at 690 W per amp. With an 11 kW EV and the helper at 11 A (about 7.6 kW), EMHASS planned a charge that would deliver about 26 kWh instead of 37. The hint names the helper to raise, or the EV power that matches the cap.
