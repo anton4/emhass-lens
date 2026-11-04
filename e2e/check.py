@@ -7,6 +7,7 @@ Exit code 0 when everything passed.
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -232,11 +233,28 @@ def main() -> int:
                 f"{pub['summary']}; sensor.p_batt_forecast={batt}",
             )
 
-            # a solve that stops at its limit replaces EMHASS's latest result (run 2405), so a plain publish-data
-            # fails (run 2406); the publish posts the entities EMHASS saved for the last good live plan instead
+            # a solve that stops at its limit: EMHASS ≥ 0.18.7 keeps the feasible plan it found by then ("Optimal
+            # (Incumbent)"); older versions fail the run and replace EMHASS's latest result (run 2405)
+            version = tuple(int(p) for p in re.findall(r"\d+", str(emhass["version"]))[:3])
             load = {"load_power_forecast": [1500] * 800}
             patch(http, {"emhass": {"extra_runtime_params": {**load, "lp_solver_timeout": 0.001}}}, "e2e: time limit")
-            failed = run_job(http, "emhass.mpc")
+            limited = run_job(http, "emhass.mpc")
+            if version >= (0, 18, 7):
+                check(
+                    "keeps the plan EMHASS found before its time limit (a feasible incumbent)",
+                    limited["outcome"] == "ok",
+                    limited["summary"] or limited["error"],
+                )
+                # fail a live run another way: a load list shorter than the horizon is refused before solving
+                short = {"load_power_forecast": [1500] * 4, "lp_solver_timeout": 180}
+                patch(http, {"emhass": {"extra_runtime_params": short}}, "e2e: short load list")
+                failed = run_job(http, "emhass.mpc")
+                failed_ok = failed["outcome"] == "error"
+            else:
+                failed = limited
+                failed_ok = failed["outcome"] == "error" and "time limit" in (failed["error"] or "")
+            # a plain publish-data would post the failed run (run 2406); the publish posts the entities EMHASS saved
+            # for the last good live plan instead
             event, pub = asyncio.run(publish_and_catch_event(token, http))
             sent = http.get(f"/api/runs/{pub['id']}/artifacts/response").json()
             batt = ha.get("/api/states/sensor.p_batt_forecast").json().get("state")
@@ -245,9 +263,8 @@ def main() -> int:
                 ["docker", "exec", "el-emhass", "ls", "/data/entities"], capture_output=True, text=True
             ).stdout.split()
             check(
-                "after a solve stopped at its time limit, publishes the last good plan from EMHASS's saved entities",
-                failed["outcome"] == "error"
-                and "time limit" in (failed["error"] or "")
+                "after a failed live run, publishes the last good plan from EMHASS's saved entities",
+                failed_ok
                 and pub["outcome"] == "ok"
                 and sent.get("payload") == {"publish_prefix": "all"}
                 and sent.get("http_status") == 200
