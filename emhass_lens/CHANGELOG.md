@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.7
+
+- MPC: a run warns when the EV's power (deferrable load 0) is more than the charger can draw at its maximum current: the lower of the maximum-current helper and "Never set more than", at 690 W per amp. With an 11 kW EV and the helper at 11 A (about 7.6 kW), EMHASS planned a charge that would deliver about 26 kWh instead of 37. The hint names the helper to raise, or the EV power that matches the cap.
+
 ## 0.5.6
 
 - Market: **Download day**, next to the day switch, saves the day shown as one zip to compare with Qilowatt's reports: Qilowatt's commands with each session's baseline and the grid power measured over them, the sessions, the measured grid power, every market run with what it stored, and the version and market settings.
