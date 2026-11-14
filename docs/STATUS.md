@@ -60,6 +60,45 @@ These come from docs/PLAN.md §10:
 
 ## Log
 
+### 2026-11-14: the Plan page rebuilt (tiles, entities, schedule, taller charts) and five tabs; not released yet
+Built on the branch `plan-redesign` from the design canvas "EMHASS Lens Redesign"
+(https://claude.ai/artifact/UQ3eQ4aArLdUDnjZnziem2, boards "Chosen · desktop" and "Chosen · phone": A's stacked
+timeline, B's tiles, D's schedule). The changelog entry is under `## Unreleased`; **ask the owner before merging and
+releasing** (0.6.0 is the next free version).
+- **Plan page** (`pages/PlanPage.tsx`), top to bottom:
+  - `PlanStatus`: the slot in a line. It shares `useSlotStatus` with the flow (`ThisSlot`), so the headline and the
+    agreement chip are the same words in both places.
+  - `NowTiles`: one tile per value from `lib/planTiles.ts`, with a sparkline (`lib/sparkline.ts`) over the window the
+    charts follow. `useTileSeries` builds the series with the same functions the charts use.
+  - `PlanSchedule`: steps from `lib/schedule.ts` (`planSchedule`, `stepKind`). Beside the charts from 1180 px, else a
+    `<details>` behind the next step. The hovered or clicked step goes to `PlanCharts` as `highlight`.
+  - `PlanCharts`: taller (Power 400, SOC 190, Price 270; phone 260, 140, 220), a Mode lane from the steps, the values
+    now as notes on the now line (`nowValues`).
+  - `Fold`: the flow (`NowSlot`), accuracy, changes, cost functions and the table, rendered only while open; open or
+    closed is kept in localStorage (`emhass-lens.plan.fold.<id>`).
+  - `EntityPanel`: a `<dialog>` drawer (a bottom sheet under 640 px) with the entities of the tile.
+- **Entities:** `GET /api/plan/now` has `entities` (`domain/plan_entities.py`): per key the measured sensor, EMHASS's
+  published entity (its default ids: nothing checks they exist or were renamed in EMHASS), and for prices the MQTT
+  sensor and the compare sensor. `lib/haLink.ts` opens an entity: inside Ingress the page shares Home Assistant's
+  origin, so it fires `hass-more-info` on the parent's `home-assistant` element and links to `/history?entity_id=…`
+  with `target="_top"`. Opened on its own port there is no Home Assistant to jump to, and the panel says so.
+- **Charts:** `TimeChart` got `highlights` (a tinted stretch with edges) and `ChartNote.ink`; a note whose value is off
+  the y-axis is not drawn.
+- **Navigation:** `lib/nav.ts` groups with `menu` are one tab that opens a menu (`NavMenu` in `Layout.tsx`); under
+  640 px the tabs are a fixed bar at the bottom (`BottomNav`) and `main` gets room for it.
+- **Colours:** `--q-grid` and `--q-load` changed in both themes, `--q-ev` in dark, after the dataviz validator failed
+  grid against PV (normal vision) and house load against EV (deuteranopia). The mode colours are untouched, so Force
+  discharge keeps the old orange.
+- **Checked:** backend 506 tests, ruff, pyright; frontend 480 tests, typecheck, lint, build; e2e 26/26; the page in
+  Chrome against the e2e stack at 1728 px and in 390 px frames (tiles, entity drawer and sheet, schedule shading,
+  both menus).
+- **Not checked, needs the owner's Home Assistant:**
+  - **Open in Home Assistant** and **History** through Ingress (the e2e App runs on its own port, so the buttons
+    never showed);
+  - the tiles and the now notes with real grid, battery and PV sensors (the e2e HA has only the load and the SOC);
+  - the dark theme, and a real phone (touch, the bottom bar in the Home Assistant app);
+  - new README screenshots.
+
 ### 2026-11-04: EMHASS 0.18.8 taken in; EV checks (0.5.7–0.5.9)
 - **Read:** the 0.18.8 release, PRs #1259 (ML load forecast), #1262 (MIP gap), #1266 (battery availability),
   #1283 and #1255, and `forecast.py` / `retrieve_hass.py` at v0.18.8. Safe to update; nothing the App sends changes

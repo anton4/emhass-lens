@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+The Plan page is rebuilt around what happens now and what happens next.
+- Plan: the page opens with the quarter-hour in progress in a line (the inverter's mode, what flows where, whether that is what the plan meant) and the values now as tiles: Grid, PV, Battery, House, EV, State of charge and Import price, each with the plan under it and how it moves across the charts' window.
+- Plan: a tile opens the Home Assistant entities behind it: the sensor it is read from, the entity EMHASS publishes the plan to, and the price sensors. **Open in Home Assistant** shows the entity's dialog over the App and **History** its history, when the App is opened from the Home Assistant sidebar.
+- Plan: the **Schedule** lists the plan from now on as steps ("10:00 to 13:45 · Charge the battery from the grid, 31 → 100 %") with their power, energy and price range. Pointing at a step shades its hours in every chart, and the steps are a **Mode** lane under the Power chart.
+- Plan: the charts are taller (Power 400 px, State of charge 190 px, Price 270 px; 260, 140 and 220 px on a phone) and write the value now on the now line.
+- Plan: the flow of this quarter-hour, the plan's accuracy, the changes against the previous plan, the cost functions and the table of every column are folded under the charts. The page remembers which ones you opened.
+- Navigation: five tabs instead of nine. **Control** (Inverter, EV charger, Market) and **Diagnose** (Runs, Logs, Health) open a menu of their pages. On a phone the tabs are a bar along the bottom.
+- Charts: the grid is a redder orange and the house load a darker pink, so the grid no longer reads as PV, and the house load and the EV can be told apart with a red-green colour vision deficiency.
+- API: `GET /api/plan/now` lists the entities behind the Plan page's values (`entities`).
+
 ## 0.5.9
 
 Ready for EMHASS 0.18.8, now the recommended version.
