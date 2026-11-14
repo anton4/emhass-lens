@@ -62,8 +62,8 @@ export function NowSlot({
   return (
     <section className="panel">
       <div className="panel-head plan-head">
-        <h2 className="visually-hidden">{TITLE[which]}</h2>
-        {facts}
+        <h3 className="visually-hidden">{TITLE[which]}</h3>
+        {facts ?? <span className="plan-head-fill" />}
         {d && (
           <div className="segmented" role="group" aria-label="Which slot">
             {(['prev', 'now', 'next'] as const).map((w) => (

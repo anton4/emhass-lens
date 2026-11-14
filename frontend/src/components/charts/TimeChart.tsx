@@ -166,6 +166,8 @@ export interface ChartNote {
   sub?: string
   /** CSS custom property or colour of the text and the dot. */
   color: string
+  /** The text's own colour, when the dot alone carries `color` (a value next to its series' dot). */
+  ink?: string
   dot?: 'filled' | 'ring'
   /** Where the text sits: centred over t (default), or to its right or left. */
   align?: 'center' | 'right' | 'left'
@@ -173,6 +175,15 @@ export interface ChartNote {
   look?: 'plain' | 'pill' | 'callout'
   /** Pinned to the top of the plot, whatever `value` is (a note about a stretch of time). */
   top?: boolean
+}
+
+/** A stretch picked out across the plot, under the series: a light tint of its colour with an edge on each side (the
+ *  hours of the schedule step under the pointer). */
+export interface ChartHighlight {
+  from: number
+  to: number
+  /** CSS custom property or colour. */
+  color: string
 }
 
 /** A stretch hatched across the whole plot (a forecast, a plan too old to trust, readings that are missing), with an
@@ -300,6 +311,8 @@ interface TimeChartProps {
   cursorLabel?: (time: number, windowS: number) => string
   /** Stretches hatched across the plot, under the series. */
   hatches?: ChartHatch[]
+  /** Stretches picked out across the plot, under the series; changing them only redraws. */
+  highlights?: ChartHighlight[]
   /** The cursor is a band as wide as a slot rather than a line (a chart that snaps to slots). */
   cursorBand?: boolean
   /** Focusable, with the arrow keys moving the cursor (charts sharing the syncKey follow), + and − zooming around
@@ -662,6 +675,29 @@ function drawSessionBands(u: uPlot, sessions: ChartSession[], dpr: number) {
   ctx.restore()
 }
 
+/** The highlights, under the series: a light tint with a 1.5 px edge on each side that is inside the plot. */
+function drawHighlights(u: uPlot, highlights: ChartHighlight[], dpr: number) {
+  if (highlights.length === 0) return
+  const { ctx, bbox } = u
+  const right = bbox.left + bbox.width
+  const edge = Math.max(1, Math.round(1.5 * dpr))
+  ctx.save()
+  for (const h of highlights) {
+    const a = u.valToPos(h.from, 'x', true)
+    const b = u.valToPos(h.to, 'x', true)
+    if (b < bbox.left || a > right) continue
+    const color = cssColor(h.color)
+    const left = Math.max(a, bbox.left)
+    const width = Math.max(Math.min(b, right) - left, 1)
+    ctx.fillStyle = withAlpha(color, 0.12)
+    ctx.fillRect(left, bbox.top, width, bbox.height)
+    ctx.fillStyle = color
+    if (a >= bbox.left) ctx.fillRect(Math.round(a), bbox.top, edge, bbox.height)
+    if (b <= right) ctx.fillRect(Math.round(b) - edge, bbox.top, edge, bbox.height)
+  }
+  ctx.restore()
+}
+
 /** The sessions' flags in the room above the plot, laid out so they never overlap: sessions of one group whose flags
  *  would touch share one (" +N"), and the one under the pointer shows its longer text. Each goes into `hits`. */
 function drawFlags(u: uPlot, sessions: ChartSession[], hovered: string | null, dpr: number, hits: Hit[]) {
@@ -741,6 +777,8 @@ function drawNotes(u: uPlot, notes: ChartNote[], dpr: number) {
     const px = u.valToPos(note.t, 'x', true)
     const py = note.top ? bbox.top : u.valToPos(note.value, 'y', true)
     if (px < bbox.left - 1 || px > bbox.left + bbox.width + 1) continue
+    // a value the y-axis doesn't reach has no place on the plot
+    if (!note.top && (py < bbox.top - 1 || py > bbox.top + bbox.height + 1)) continue
     const look = note.look ?? 'plain'
     const boxed = look !== 'plain'
     const pad = boxed ? 6 * dpr : 0
@@ -797,7 +835,7 @@ function drawNotes(u: uPlot, notes: ChartNote[], dpr: number) {
       }
     }
     ctx.font = bold
-    ctx.fillStyle = look === 'callout' ? cssColor('--panel') : color
+    ctx.fillStyle = look === 'callout' ? cssColor('--panel') : note.ink ? cssColor(note.ink) : color
     ctx.fillText(note.text, left, base)
     if (withSub && note.sub) {
       ctx.font = light
@@ -898,6 +936,7 @@ export function TimeChart({
   shade = [], markers = [], now, legendValueWidth, ticks = [], onTick, compact = false, popup, legend = true,
   snapToSlot = false, lanes = NONE, notes = NONE, overlays = NONE, gaps = NONE, sessions = NONE, onSession, split,
   timeAxis = 'labels', axisWidth = 64, nowLabel, cursorLabel, keyboard, hatches = NONE, cursorBand = false, onCursor,
+  highlights = NONE,
 }: TimeChartProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const plot = useRef<uPlot | null>(null)
@@ -905,12 +944,12 @@ export function TimeChart({
   // Everything the hooks and formatters read comes from this ref, so data, zoom and unit changes don't need a rebuild.
   const extras = useRef({
     bands, shade, markers, now, x, xRange, onZoom, ticks, onTick, yFormat, series, popup, lanes, notes, overlays, gaps,
-    sessions, onSession, split, nowLabel, cursorLabel, keyboard, hatches, onCursor,
+    sessions, onSession, split, nowLabel, cursorLabel, keyboard, hatches, onCursor, highlights,
   })
   useEffect(() => {
     extras.current = {
       bands, shade, markers, now, x, xRange, onZoom, ticks, onTick, yFormat, series, popup, lanes, notes, overlays, gaps,
-      sessions, onSession, split, nowLabel, cursorLabel, keyboard, hatches, onCursor,
+      sessions, onSession, split, nowLabel, cursorLabel, keyboard, hatches, onCursor, highlights,
     }
   })
   // the cursor the keyboard placed (unix s), until the mouse takes over
@@ -1506,6 +1545,7 @@ export function TimeChart({
             ctx.restore()
             drawHatches(u, extras.current.hatches, window.devicePixelRatio)
             drawSessionBands(u, extras.current.sessions, window.devicePixelRatio)
+            drawHighlights(u, extras.current.highlights, window.devicePixelRatio)
           },
         ],
         draw: [
@@ -1666,7 +1706,7 @@ export function TimeChart({
 
   useEffect(() => {
     plot.current?.redraw(false)
-  }, [bands, shade, markers, now, ticks, lanes, notes, gaps, sessions, split, hatches])
+  }, [bands, shade, markers, now, ticks, lanes, notes, gaps, sessions, split, hatches, highlights])
 
   // the axis leaves out its labels near the now pill: they move with it
   useEffect(() => {

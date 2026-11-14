@@ -5,26 +5,21 @@ import { LabelledLamp, Lamp } from '../../components/Lamp'
 import { useNow } from '../../components/useNow'
 import { modeTone } from '../../lib/inverter'
 import { formatClock } from '../../lib/format'
-import { deferrableColumns, num, socOf } from '../../lib/plan'
+import { num, socOf } from '../../lib/plan'
 import { evSensor, expectedText, inverterMode, inverterParts, type NowByKey } from '../../lib/planNow'
 import {
-  agreement,
-  flowHeadline,
   flowNodes,
   flowSegments,
-  measuredValues,
   NARROW_FLOW,
-  planValues,
   priceInDay,
   segmentBox,
   shortAge,
-  steadyHeadline,
   WIDE_FLOW,
   type FlowLayout,
   type FlowNode,
-  type SteadyHeadline,
 } from '../../lib/slotFlow'
 import { formatFraction, formatPrice, isNumber } from '../../lib/units'
+import { useSlotStatus } from './useSlotStatus'
 
 /** How old a sensor's value is now, and its hover text. A slot that has ended shows quarter-hour means instead. */
 function sensorAge(
@@ -244,9 +239,6 @@ function Price({ row, prices, slotStart, tz }: { row: PlanRow; prices: PlanPrice
   )
 }
 
-// a read this long after the one before starts the steady headline over (back from the Previous slot tab)
-const STALE_READ_MS = 30_000
-
 /** A slot as a flow: what is measured (or, for the next slot, planned) as the big numbers, the plan under them,
  *  a line that says what happens, the state of charge and the price; for this slot also what the inverter is set to. */
 export function ThisSlot({
@@ -298,26 +290,16 @@ export function ThisSlot({
   const narrow = room !== null && room < WIDE_FLOW.width
   const layout = narrow ? NARROW_FLOW : WIDE_FLOW
   const scale = room !== null ? Math.min(1, room / layout.width) : 1
-  const deferrables = deferrableColumns(columns)
-  const withDeferrable = deferrables.length > 0
+  const { planned, measured, shown, anyMeasured, withDeferrable, headline, planHeadline, agree } = useSlotStatus({
+    row,
+    columns,
+    quantities,
+    past,
+    charger,
+    slotStart,
+    fetchedAt,
+  })
   const deferrable = withDeferrable ? (charger ? 'EV' : 'Deferrable') : null
-  const planned = planValues(row, columns)
-  const measured = measuredValues(quantities, past ? null : charger)
-  const shown = { ...planned }
-  for (const key of Object.keys(measured) as (keyof typeof measured)[]) shown[key] = measured[key] ?? planned[key]
-  const anyMeasured = Object.values(measured).some((v) => v !== null)
-  const users = charger ? 'the EV' : 'the deferrable load'
-  // what is measured now changes its wording only once two reads in a row agree
-  const live = !past && anyMeasured
-  const said = flowHeadline(shown, users)
-  const [steady, setSteady] = useState<{ slot: string; read: number; state: SteadyHeadline } | null>(null)
-  if (live && (steady?.slot !== slotStart || steady.read !== fetchedAt)) {
-    const fresh = steady?.slot === slotStart && fetchedAt - steady.read < STALE_READ_MS
-    setSteady({ slot: slotStart, read: fetchedAt, state: steadyHeadline(fresh ? steady.state : null, said) })
-  }
-  const headline = live && steady?.slot === slotStart && steady.read === fetchedAt ? steady.state.shown : said
-  const planHeadline = flowHeadline(planned, users)
-  const agree = agreement(quantities, planned, measured)
   const nodes = flowNodes(planned, measured, {
     deferrable,
     curtailed: num(row, 'P_PV_curtailment'),

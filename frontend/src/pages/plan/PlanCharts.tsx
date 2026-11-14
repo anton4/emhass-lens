@@ -9,7 +9,9 @@ import {
   TimeChart,
   type ChartGap,
   type ChartHatch,
+  type ChartHighlight,
   type ChartLane,
+  type ChartNote,
   type ChartOverlay,
   type ChartSession,
   type ChartSplit,
@@ -60,6 +62,7 @@ import {
   type Flows,
 } from '../../lib/planSeries'
 import { energyIn, formatKwh, socSummary } from '../../lib/planTotals'
+import { scheduleLane, STEP_KINDS, type ScheduleStep } from '../../lib/schedule'
 import { HEAT_STEPS, priceHeatLane, windowExtremes } from '../../lib/prices'
 import { eurTick, formatPower, formatSignedPower } from '../../lib/units'
 import { ChartHints } from './ChartHints'
@@ -72,6 +75,26 @@ const SYNC = 'plan'
 const POWER_FIT = { minSpan: 500 }
 const SOC_FIT = { minSpan: 5, clamp: [0, 100] as [number, number] }
 const PRICE_FIT = { minSpan: 0.01 } // €/kWh
+
+/** The values at the now line, which each chart writes next to it. */
+export interface NowValues {
+  /** W, + import. */
+  grid?: number | null
+  /** %. */
+  soc?: number | null
+  /** €/kWh. */
+  importPrice?: number | null
+  exportPrice?: number | null
+}
+
+const NO_STEPS: ScheduleStep[] = []
+const NO_NOW: NowValues = {}
+
+/** A value written at the now line: a dot in the series' colour on the line, the number on a pill beside it. */
+function nowNote(t: number, value: number | null | undefined, text: (v: number) => string, color: string): ChartNote[] {
+  if (value === null || value === undefined || !Number.isFinite(value)) return []
+  return [{ t, value, text: text(value), color, ink: '--ink', dot: 'filled', look: 'pill', align: 'right' }]
+}
 
 /** The phone's narrow axis: kW without the unit (the chart's head names it). */
 function kwShort(v: number): string {
@@ -129,6 +152,9 @@ export function PlanCharts({
   loading = false,
   stale = false,
   narrow = false,
+  steps = NO_STEPS,
+  highlight = null,
+  nowValues = NO_NOW,
 }: {
   data: PlanResponse
   history?: PlanHistoryResponse
@@ -146,6 +172,12 @@ export function PlanCharts({
   /** A phone: its own charts (Grid, Power balance, State of charge, the import price), a narrow axis, a chip at the
    *  cursor on each. */
   narrow?: boolean
+  /** The plan as steps: a Mode lane under the Power chart. */
+  steps?: ScheduleStep[]
+  /** The step whose hours are shaded in every chart. */
+  highlight?: ScheduleStep | null
+  /** What is read now, written at the now line. */
+  nowValues?: NowValues
 }) {
   const currentRows = data.current?.rows
   const previousRows = data.previous?.rows
@@ -314,6 +346,22 @@ export function PlanCharts({
     }
   }, [x, flows, soc, pastEndS, priceBySlot])
   const importOnly = useMemo(() => (prices ? prices.series.slice(0, 1) : []), [prices])
+  const modeLane = useMemo(() => (steps.length > 0 ? scheduleLane(steps) : null), [steps])
+  const highlights = useMemo<ChartHighlight[]>(
+    () => (highlight ? [{ from: highlight.from, to: highlight.to, color: STEP_KINDS[highlight.kind].color }] : []),
+    [highlight],
+  )
+  // the values now, on the now line of the chart that draws them
+  const { grid: gridNow, soc: socValue, importPrice, exportPrice } = nowValues
+  const gridNotes = useMemo(() => nowNote(nowS, gridNow, formatPower, '--q-grid'), [nowS, gridNow])
+  const socNotes = useMemo(() => nowNote(nowS, socValue, (v) => `${v.toFixed(0)} %`, '--q-soc'), [nowS, socValue])
+  const priceNotes = useMemo(
+    () => [
+      ...nowNote(nowS, importPrice, (v) => v.toFixed(4), '--q-import'),
+      ...(narrow ? [] : nowNote(nowS, exportPrice, (v) => v.toFixed(4), '--q-export')),
+    ],
+    [nowS, importPrice, exportPrice, narrow],
+  )
   const runId = data.current?.run_id
   const plannedAt = data.current?.generated_at
   return (
@@ -358,6 +406,9 @@ export function PlanCharts({
         timeZone={data.timezone}
         slotTag={slotTag}
         phone={narrow}
+        modeLane={modeLane}
+        highlights={highlights}
+        notes={gridNotes}
       />
       {balance && (
         <section className="chart-block">
@@ -387,9 +438,10 @@ export function PlanCharts({
             axisWidth={axisWidth}
             now={nowS}
             timeZone={data.timezone}
-            height={150}
+            height={200}
             popup={phoneChips.balance}
             legend={false}
+            highlights={highlights}
           />
         </section>
       )}
@@ -437,9 +489,11 @@ export function PlanCharts({
             axisWidth={axisWidth}
             now={nowS}
             timeZone={data.timezone}
-            height={narrow ? 90 : 150}
+            height={narrow ? 140 : 190}
             popup={narrow ? phoneChips.soc : slotTag}
             legend={false}
+            highlights={highlights}
+            notes={socNotes}
           />
         </section>
       )}
@@ -479,10 +533,12 @@ export function PlanCharts({
             cursorLabel={narrow ? cursorLabel : undefined}
             now={nowS}
             timeZone={data.timezone}
-            height={narrow ? 130 : 160}
+            height={narrow ? 220 : 270}
             popup={narrow ? phoneChips.price : { tag: prices.tag }}
             lanes={heat}
             legend={false}
+            highlights={highlights}
+            notes={priceNotes}
           />
         </section>
       )}
@@ -646,6 +702,9 @@ function PowerChart({
   timeZone,
   slotTag,
   phone = false,
+  modeLane,
+  highlights,
+  notes,
 }: {
   x: number[]
   flows: Flows
@@ -670,12 +729,18 @@ function PowerChart({
   slotTag: { tag: (t: number) => { text: string; tone: 'neutral' | 'blue' } }
   /** The phone's Grid chart: only the grid's line and the market, a narrow axis, a chip at the cursor. */
   phone?: boolean
+  /** The plan's steps as a lane under the plot. */
+  modeLane: ChartLane | null
+  highlights: ChartHighlight[]
+  /** The grid's value at the now line. */
+  notes: ChartNote[]
 }) {
   // Whole hours keep the query key steady while the chart's first slot moves on
   const first = x[0]
   const since = first !== undefined ? new Date(Math.floor(first / 3600) * 3600 * 1000).toISOString() : null
   const commands = useMarketCommands(since)
   const spans = useMemo(() => commands.data?.spans ?? [], [commands.data])
+  const showGridLine = flows.grid !== null && (phone || !hidden.has('grid'))
   const showPower = spans.length > 0 && !hidden.has('market-power')
   const showSessions = spans.length > 0 && !hidden.has('market-commands')
   const cover = useMemo(() => detailCover(gridData), [gridData])
@@ -725,8 +790,8 @@ function PowerChart({
     [showSessions, sessions, timeZone],
   )
   const lanes = useMemo<ChartLane[]>(
-    () => (showSessions ? [marketLane(sessions, runs)] : []),
-    [showSessions, sessions, runs],
+    () => [...(modeLane ? [modeLane] : []), ...(showSessions ? [marketLane(sessions, runs)] : [])],
+    [modeLane, showSessions, sessions, runs],
   )
   const popup = useMemo(() => {
     const market = showPower || showSessions
@@ -862,7 +927,7 @@ function PowerChart({
         timeAxis="ticks"
         now={nowS}
         timeZone={timeZone}
-        height={phone ? (bands.length > 0 ? 200 : 150) : bands.length > 0 ? 335 : 286}
+        height={phone ? (bands.length > 0 ? 310 : 260) : bands.length > 0 ? 449 : 400}
         popup={phone ? phoneChip : popup}
         legend={false}
         axisWidth={phone ? 30 : 64}
@@ -872,6 +937,8 @@ function PowerChart({
         sessions={bands}
         onSession={zoomToSession}
         hatches={hatches}
+        highlights={highlights}
+        notes={showGridLine ? notes : undefined}
         keyboard={phone ? undefined : { step: adaptiveStep, home: nowS }}
         onCursor={onCursor}
       />

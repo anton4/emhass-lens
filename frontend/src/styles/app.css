@@ -5670,3 +5670,829 @@ button.icon-button {
     display: none;
   }
 }
+
+/* ---------- Plan page: the slot in a line, the values as tiles, the timeline with the schedule beside it,
+   the rest folded, and the entity panel ---------- */
+
+.plan-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.plan-page > .notice {
+  margin: 0;
+}
+
+/* the quarter-hour in progress on the left, the plan's facts on the right; they stack where they don't fit */
+.plan-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 32px;
+}
+
+.plan-status-main {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.plan-status-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--step--1);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-headline {
+  margin: 0;
+  font-size: clamp(1.375rem, 1rem + 1.1vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.plan-status-line {
+  margin: 0;
+  max-width: 84ch;
+  color: var(--ink-2);
+}
+
+.plan-status-line strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.plan-status-facts {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.plan-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+}
+
+.plan-facts dt {
+  font-size: 12px;
+}
+
+.plan-facts dd {
+  font-size: var(--step--1);
+}
+
+.plan-facts dd .lamp {
+  vertical-align: 1px;
+}
+
+/* a value now: its number, the plan under it, and how it moves across the charts' window */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+button.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding: 11px 12px 10px;
+  border: 1px solid var(--frame);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+
+button.tile:hover:not(:disabled) {
+  border-color: var(--frame-strong);
+}
+
+button.tile[data-differs] {
+  border-color: var(--line-amber);
+}
+
+button.tile[aria-expanded='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.tile-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.tile-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-age {
+  font-weight: 400;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the value comes from the plan: no sensor is named for it */
+.tile-tag {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--tint-blue);
+  color: var(--on-blue);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+
+.tile-go {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--ink-decor);
+}
+
+button.tile:hover .tile-go,
+button.tile:focus-visible .tile-go {
+  color: var(--link);
+}
+
+.tile-value {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tile-unit {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-muted);
+}
+
+.tile-sub {
+  min-height: 1.4em;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-spark {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-top: 6px;
+}
+
+.tile-spark path,
+.entity-chart-plot path {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* right of the now line: the plan, fainter like on the charts */
+.tile-spark path[data-plan],
+.entity-chart-plot path[data-plan] {
+  opacity: 0.5;
+}
+
+path.tile-spark-now {
+  stroke: var(--chart-now);
+  stroke-width: 1;
+}
+
+/* the timeline, and the schedule beside it where there is room */
+.plan-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.plan-main[data-beside] {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+}
+
+.plan-card,
+.schedule,
+.fold {
+  min-width: 0;
+  border: 1px solid var(--frame);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.plan-card {
+  padding: 16px 20px 20px;
+}
+
+.plan-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+
+.plan-card-head h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--step-1);
+}
+
+.schedule {
+  padding: 14px 6px 6px;
+}
+
+/* beside the charts the schedule stays in view while they scroll */
+.plan-main[data-beside] > .schedule {
+  position: sticky;
+  top: 112px;
+  max-height: calc(100vh - 128px);
+  overflow: auto;
+}
+
+.schedule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 0 12px 8px;
+}
+
+.schedule-head h2 {
+  margin: 0;
+  font-size: var(--step-1);
+}
+
+.schedule-head .muted {
+  font-size: 12px;
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button.step {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0 10px;
+  width: 100%;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+
+button.step:hover:not(:disabled),
+button.step:focus-visible {
+  background: var(--surface-hover);
+}
+
+button.step[aria-current='step'] {
+  background: var(--tint-blue);
+}
+
+/* kept shaded in the charts */
+button.step[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--accent-text);
+}
+
+.step-rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.step-rail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--frame);
+}
+
+.steps > li:first-child .step-rail::before {
+  top: 16px;
+}
+
+.steps > li:last-child .step-rail::before {
+  bottom: calc(100% - 20px);
+}
+
+.step-dot {
+  position: relative;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin-top: 14px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+
+button.step[aria-current='step'] .step-dot {
+  border-color: var(--tint-blue);
+  outline: 2px solid var(--accent-text);
+}
+
+.step-body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: 9px 0 11px;
+}
+
+.step-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: var(--step--1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.step-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.step-text {
+  font-weight: 500;
+}
+
+.step-facts {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* where the schedule doesn't fit beside the charts it folds behind its next step */
+.schedule-fold {
+  padding: 0;
+}
+
+.schedule-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.schedule-fold > summary::-webkit-details-marker,
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.schedule-fold > summary > .icon {
+  color: var(--ink-muted);
+  transition: transform 0.15s;
+}
+
+.schedule-fold[open] > summary > .icon {
+  transform: rotate(180deg);
+}
+
+.schedule-next {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.schedule-next-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.schedule-next-top b {
+  margin-left: auto;
+  color: var(--ink);
+  font-size: var(--step--1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-fold > .steps {
+  padding: 6px;
+  border-top: 1px solid var(--divider);
+}
+
+/* the rest of the page: folded until asked for */
+.folds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  min-height: 48px;
+  padding: 13px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold > summary::before {
+  content: '';
+  flex: none;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 2px 2px;
+  border-right: 2px solid var(--ink-muted);
+  border-bottom: 2px solid var(--ink-muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.fold[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.fold > summary h2 {
+  margin: 0;
+  font-size: var(--step-0);
+  font-weight: 600;
+}
+
+.fold-hint {
+  font-size: var(--step--1);
+  color: var(--ink-muted);
+}
+
+.fold-body {
+  min-width: 0;
+  padding: 4px 16px 18px;
+}
+
+.plan-head-fill {
+  flex: 1 1 auto;
+}
+
+/* the entities behind a tile: a drawer at the right, a sheet from the bottom on a phone */
+dialog.entity-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(440px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-left: 1px solid var(--frame-strong);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+
+dialog.entity-panel::backdrop {
+  background: rgba(27, 28, 31, 0.35);
+}
+
+.entity-panel-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.entity-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 12px 12px 22px;
+  border-bottom: 1px solid var(--frame);
+}
+
+.entity-head h2 {
+  margin: 2px 0 0;
+  font-size: var(--step-2);
+}
+
+.entity-head button.icon-button {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+}
+
+.entity-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.entity-body {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px 22px 22px;
+  overflow: auto;
+}
+
+.entity-body h3 {
+  margin: 0;
+  font-size: var(--step--1);
+}
+
+.entity-body > p {
+  margin: 0;
+}
+
+.entity-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.entity-value .tile-unit {
+  font-size: 1rem;
+}
+
+.entity-sub {
+  font-size: var(--step-0);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.entity-chart {
+  margin: 0;
+  padding-bottom: 20px;
+}
+
+.entity-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.entity-chart-plot {
+  position: relative;
+  height: 112px;
+  border-bottom: 1px solid var(--frame-strong);
+  border-radius: 8px 8px 0 0;
+  background: var(--surface-sunk);
+}
+
+.entity-chart-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.entity-chart-plot path {
+  stroke-width: 2;
+}
+
+.entity-chart-hi,
+.entity-chart-lo {
+  position: absolute;
+  left: 6px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.entity-chart-hi {
+  top: 4px;
+}
+
+.entity-chart-lo {
+  bottom: 4px;
+}
+
+.entity-chart-now {
+  position: absolute;
+  bottom: -20px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.entity-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entity-row {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--frame);
+  border-radius: 10px;
+}
+
+.entity-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.entity-role .muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.entity-id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 4px 2px 10px;
+  border-radius: 8px;
+  background: var(--surface-sunk);
+}
+
+.entity-id code {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.entity-id button.icon-button {
+  min-width: 40px;
+  min-height: 40px;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+}
+
+.entity-copied {
+  font-size: 12px;
+  color: var(--on-green);
+}
+
+.entity-copied:empty {
+  display: none;
+}
+
+.entity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.entity-actions button,
+.entity-actions .button {
+  min-height: 40px;
+}
+
+@media (max-width: 640px) {
+  .plan-page {
+    gap: 14px;
+  }
+
+  /* the tiles scroll sideways, out to the screen's edges */
+  .tiles {
+    display: flex;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 2px var(--gutter);
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .tiles::-webkit-scrollbar {
+    display: none;
+  }
+
+  button.tile {
+    flex: none;
+    width: 142px;
+    scroll-snap-align: start;
+    scroll-margin-left: var(--gutter);
+  }
+
+  .plan-card {
+    padding: 12px 12px 14px;
+    border-radius: 12px;
+  }
+
+  .plan-facts {
+    gap: 6px 20px;
+  }
+
+  button.step,
+  .fold > summary {
+    min-height: 48px;
+  }
+
+  dialog.entity-panel {
+    inset: auto 0 0 0;
+    width: 100vw;
+    height: auto;
+    max-height: 88dvh;
+    border-top: 1px solid var(--frame-strong);
+    border-left: 0;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .entity-panel-inner {
+    max-height: 88dvh;
+  }
+
+  .entity-head {
+    padding: 14px 8px 10px 16px;
+  }
+
+  .entity-body {
+    padding: 14px 16px 20px;
+  }
+
+  .entity-actions button,
+  .entity-actions .button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold > summary::before,
+  .schedule-fold > summary > .icon {
+    transition: none;
+  }
+}
+
+/* the timeline's controls keep their look in the Plan page's card */
+.plan-card-head .history-controls {
+  margin: 0;
+}
+
+.timeline-controls[data-narrow] .history-windows {
+  display: grid;
+}
