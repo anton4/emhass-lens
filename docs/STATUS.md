@@ -60,11 +60,10 @@ These come from docs/PLAN.md §10:
 
 ## Log
 
-### 2026-11-14: the Plan page rebuilt (tiles, entities, schedule, taller charts) and five tabs; not released yet
-Built on the branch `plan-redesign` from the design canvas "EMHASS Lens Redesign"
-(https://claude.ai/artifact/UQ3eQ4aArLdUDnjZnziem2, boards "Chosen · desktop" and "Chosen · phone": A's stacked
-timeline, B's tiles, D's schedule). The changelog entry is under `## Unreleased`; **ask the owner before merging and
-releasing** (0.6.0 is the next free version).
+### 2026-11-14: the Plan page rebuilt (tiles, entities, schedule, taller charts) and five tabs (0.6.0)
+Built from the design canvas "EMHASS Lens Redesign" (https://claude.ai/artifact/UQ3eQ4aArLdUDnjZnziem2, boards
+"Chosen · desktop" and "Chosen · phone": A's stacked timeline, B's tiles, D's schedule). Released as 0.6.0 with the
+owner's go-ahead.
 - **Plan page** (`pages/PlanPage.tsx`), top to bottom:
   - `PlanStatus`: the slot in a line. It shares `useSlotStatus` with the flow (`ThisSlot`), so the headline and the
     agreement chip are the same words in both places.

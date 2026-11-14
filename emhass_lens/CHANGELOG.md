@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 The Plan page is rebuilt around what happens now and what happens next.
 - Plan: the page opens with the quarter-hour in progress in a line (the inverter's mode, what flows where, whether that is what the plan meant) and the values now as tiles: Grid, PV, Battery, House, EV, State of charge and Import price, each with the plan under it and how it moves across the charts' window.
