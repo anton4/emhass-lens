@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useRunJob } from '../api/actions'
 import { useStatus, useVersion } from '../api/queries'
 import type { StatusInfo } from '../api/types'
-import { NAV_GROUPS, pageForKey } from '../lib/nav'
+import { currentPage, NAV_GROUPS, pageForKey, type NavGroup } from '../lib/nav'
 import { CommandPalette, type PaletteAction } from './CommandPalette'
 import { Icon } from './Icon'
 import { Lamp } from './Lamp'
 import { StatusMenu } from './StatusMenu'
+import { useDismiss } from './useDismiss'
 
 const UI_VERSION = import.meta.env.VITE_APP_VERSION || 'dev'
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -90,52 +91,116 @@ function UpdateLink({ status }: { status: StatusInfo | undefined }) {
   return null
 }
 
-/** The pages as tabs in their groups. On a narrow screen they scroll sideways, and the current one is kept in view. */
-function Tabs({ status }: { status: StatusInfo | undefined }) {
+function ProblemsCount({ status }: { status: StatusInfo | undefined }) {
   const problems = status?.problems ?? []
+  if (problems.length === 0) return null
   const severe = problems.some((p) => p.severity === 'error')
-  const location = useLocation()
-  const nav = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    const strip = nav.current
-    const current = strip?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (!strip || !current) return
-    const left = current.offsetLeft - strip.offsetLeft
-    if (left < strip.scrollLeft || left + current.offsetWidth > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollLeft = left - (strip.clientWidth - current.offsetWidth) / 2
-    }
-  }, [location.pathname])
-
   return (
-    <nav aria-label="Main" className="page-tabs" ref={nav}>
+    <span className="nav-count" data-color={severe ? 'red' : 'amber'} title={problems.map((p) => p.title).join('\n')}>
+      <Lamp color={severe ? 'red' : 'amber'} />
+      {problems.length}
+      <span className="visually-hidden">{problems.length === 1 ? ' problem' : ' problems'}</span>
+    </span>
+  )
+}
+
+/** A group's pages behind one tab: the tab opens a menu of them, and is marked while one of them is shown. */
+function NavMenu({
+  group,
+  status,
+  icon,
+}: {
+  group: NavGroup
+  status: StatusInfo | undefined
+  /** On the phone's tab bar: the group's icon over its name. */
+  icon?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  const location = useLocation()
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, wrap, close)
+  const here = currentPage(group, location.pathname)
+  const withHealth = group.pages.some((p) => p.to === '/health')
+  const listId = useId()
+  return (
+    <div className="nav-menu" ref={wrap}>
+      <button
+        type="button"
+        className={icon ? 'bottom-item' : 'page-tab'}
+        aria-expanded={open}
+        aria-controls={listId}
+        data-current={here ? true : undefined}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {icon && group.menu && <Icon name={group.menu} size={22} strokeWidth={1.8} />}
+        <span className="nav-menu-label">
+          {group.label}
+          {withHealth && <ProblemsCount status={status} />}
+        </span>
+        {!icon && <Icon name="chevronDown" size={12} />}
+      </button>
+      {open && (
+        <ul className="nav-menu-list" id={listId} aria-label={group.label}>
+          {group.pages.map((page) => (
+            <li key={page.to}>
+              <NavLink to={page.to} onClick={close} title={page.key ? `${page.label} (g then ${page.key})` : undefined}>
+                {page.label}
+                {page.experimental && <span className="nav-tag">exp</span>}
+                {page.to === '/health' && <ProblemsCount status={status} />}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** The pages as tabs in their groups; a group of several pages that share a subject is one tab with a menu. */
+function Tabs({ status }: { status: StatusInfo | undefined }) {
+  return (
+    <nav aria-label="Main" className="page-tabs">
       {NAV_GROUPS.map((group) => (
         <div key={group.label} className="page-tab-group" role="group" aria-label={group.label}>
-          {group.pages.map((page) => (
-            <NavLink
-              key={page.to}
-              to={page.to}
-              end={page.to === '/'}
-              className="page-tab"
-              title={page.key ? `${page.label} (g then ${page.key})` : undefined}
-            >
-              {page.label}
-              {page.experimental && <span className="nav-tag">exp</span>}
-              {page.to === '/health' && problems.length > 0 && (
-                <span
-                  className="nav-count"
-                  data-color={severe ? 'red' : 'amber'}
-                  title={problems.map((p) => p.title).join('\n')}
-                >
-                  <Lamp color={severe ? 'red' : 'amber'} />
-                  {problems.length}
-                  <span className="visually-hidden">{problems.length === 1 ? ' problem' : ' problems'}</span>
-                </span>
-              )}
-            </NavLink>
-          ))}
+          {group.menu ? (
+            <NavMenu group={group} status={status} />
+          ) : (
+            group.pages.map((page) => (
+              <NavLink
+                key={page.to}
+                to={page.to}
+                end={page.to === '/'}
+                className="page-tab"
+                title={page.key ? `${page.label} (g then ${page.key})` : undefined}
+              >
+                {page.label}
+                {page.experimental && <span className="nav-tag">exp</span>}
+              </NavLink>
+            ))
+          )}
         </div>
       ))}
+    </nav>
+  )
+}
+
+/** A phone's tab bar along the bottom: a tab per page, or per group of pages (which opens a menu of them). */
+function BottomNav({ status }: { status: StatusInfo | undefined }) {
+  return (
+    <nav aria-label="Main" className="bottom-nav">
+      {NAV_GROUPS.map((group) =>
+        group.menu ? (
+          <NavMenu key={group.label} group={group} status={status} icon />
+        ) : (
+          group.pages.map((page) => (
+            <NavLink key={page.to} to={page.to} end={page.to === '/'} className="bottom-item">
+              {page.icon && <Icon name={page.icon} size={22} strokeWidth={1.8} />}
+              {page.label}
+            </NavLink>
+          ))
+        ),
+      )}
     </nav>
   )
 }
@@ -327,6 +392,7 @@ export function Layout() {
       <main>
         <Outlet />
       </main>
+      <BottomNav status={s} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={actions} />
     </div>
   )

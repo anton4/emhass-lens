@@ -6488,6 +6488,184 @@ dialog.entity-panel::backdrop {
   }
 }
 
+/* ---------- navigation: a group of pages behind one tab, and the phone's tab bar ---------- */
+
+/* five tabs always fit, and a menu drops out of the strip */
+.page-tabs {
+  overflow: visible;
+}
+
+.nav-menu {
+  position: relative;
+  display: flex;
+}
+
+button.page-tab {
+  border-width: 0 0 2px;
+  border-style: solid;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+button.page-tab:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--ink);
+}
+
+button.page-tab[data-current],
+button.page-tab[data-current]:hover {
+  border-bottom-color: var(--accent-text);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+button.page-tab > .icon {
+  color: var(--ink-muted);
+  transition: transform 0.15s;
+}
+
+button.page-tab[aria-expanded='true'] > .icon {
+  transform: rotate(180deg);
+}
+
+.nav-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nav-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--frame);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  list-style: none;
+}
+
+.nav-menu-list a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav-menu-list a:hover {
+  background: var(--surface-hover);
+}
+
+.nav-menu-list a[aria-current='page'] {
+  background: var(--selected);
+  font-weight: 500;
+}
+
+.nav-menu-list .nav-count {
+  margin-left: auto;
+}
+
+.bottom-nav {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .page-tabs {
+    display: none;
+  }
+
+  .topbar-row {
+    padding-bottom: 8px;
+  }
+
+  .bottom-nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 25;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    padding: 4px 6px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--frame);
+    background: var(--surface);
+  }
+
+  .bottom-nav .nav-menu {
+    position: static;
+    display: grid;
+  }
+
+  .bottom-item,
+  button.bottom-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 11px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .bottom-item[aria-current='page'],
+  button.bottom-item[data-current],
+  button.bottom-item[aria-expanded='true'] {
+    color: var(--accent-text);
+  }
+
+  .bottom-item .nav-count {
+    font-size: 10px;
+  }
+
+  /* a group's menu opens over the bar, as wide as the screen */
+  .bottom-nav .nav-menu-list {
+    position: fixed;
+    top: auto;
+    right: 8px;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    left: 8px;
+    padding: 8px;
+    border-radius: 14px;
+  }
+
+  .bottom-nav .nav-menu-list a {
+    min-height: 48px;
+    padding: 0 12px;
+    font-size: var(--step-0);
+  }
+
+  /* room for the bar under the page */
+  main {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.page-tab > .icon {
+    transition: none;
+  }
+}
+
 /* the timeline's controls keep their look in the Plan page's card */
 .plan-card-head .history-controls {
   margin: 0;
