@@ -6642,6 +6642,35 @@
         "title": "Parity",
         "type": "object"
       },
+      "PlanEntity": {
+        "description": "A Home Assistant entity behind a value the Plan page draws.",
+        "properties": {
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "role",
+          "entity_id",
+          "note"
+        ],
+        "title": "PlanEntity",
+        "type": "object"
+      },
       "PlanHistoryResponse": {
         "properties": {
           "accuracy": {
@@ -6730,6 +6759,14 @@
                 "type": "null"
               }
             ]
+          },
+          "entities": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlanEntity"
+            },
+            "title": "Entities",
+            "type": "array"
           },
           "inverter": {
             "anyOf": [

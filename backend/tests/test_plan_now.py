@@ -221,6 +221,8 @@ def test_the_endpoint_shows_the_slot_in_force_with_measured_and_inverter_values(
         assert now["next_start"] == "2026-10-09T11:30:00.000+00:00"
         assert (now["soc_min"], now["soc_max"]) == (0.05, 1.0)  # EMHASS's config (fixtures/emhass)
         assert now["next_row"] is not None
+        entities = {(e["key"], e["role"]): e["entity_id"] for e in now["entities"]}
+        assert entities["batt", "measured"] == "sensor.batt_w" and entities["grid", "plan"] == "sensor.p_grid_forecast"
         assert now["prev_start"] == "2026-10-09T11:00:00.000+00:00"
 
         # a slot on, 11:15 is the previous slot: its plan row against the quarter-hour means stored for it

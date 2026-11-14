@@ -510,6 +510,15 @@ class ControlNow(BaseModel):
     watched: bool  # False: EMHASS Lens doesn't watch market sessions (no market control and no hold)
 
 
+class PlanEntity(BaseModel):
+    """A Home Assistant entity behind a value the Plan page draws."""
+
+    key: str  # grid | batt | pv | load | soc | ev | import | export
+    role: str  # measured | plan | price | compare
+    entity_id: str
+    note: str  # where it comes from
+
+
 class PlanNow(BaseModel):
     """The plan row in force for the current quarter next to what is measured and set now."""
 
@@ -530,6 +539,7 @@ class PlanNow(BaseModel):
     control: ControlNow | None = None
     soc_min: float | None = None  # EMHASS's battery_minimum_state_of_charge, 0–1
     soc_max: float | None = None  # EMHASS's battery_maximum_state_of_charge, 0–1
+    entities: list[PlanEntity] = []  # the entities behind the page's values, for opening them in Home Assistant
 
 
 class PlannedValues(BaseModel):

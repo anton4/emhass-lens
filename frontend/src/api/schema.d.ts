@@ -3805,6 +3805,20 @@ export interface components {
              */
             tolerance: number;
         };
+        /**
+         * PlanEntity
+         * @description A Home Assistant entity behind a value the Plan page draws.
+         */
+        PlanEntity: {
+            /** Entity Id */
+            entity_id: string;
+            /** Key */
+            key: string;
+            /** Note */
+            note: string;
+            /** Role */
+            role: string;
+        };
         /** PlanHistoryResponse */
         PlanHistoryResponse: {
             /** Accuracy */
@@ -3831,6 +3845,11 @@ export interface components {
         PlanNow: {
             charger?: components["schemas"]["ChargerNow"] | null;
             control?: components["schemas"]["ControlNow"] | null;
+            /**
+             * Entities
+             * @default []
+             */
+            entities: components["schemas"]["PlanEntity"][];
             inverter?: components["schemas"]["InverterNow"] | null;
             /** Next Row */
             next_row?: {

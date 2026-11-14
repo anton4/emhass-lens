@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from emhass_lens.core.clock import iso
 from emhass_lens.core.slots import slot_floor
 from emhass_lens.domain.inverter import Targets
+from emhass_lens.domain.plan_entities import plan_entities
 from emhass_lens.domain.plan_now import Reading, compare, row_for, row_targets
 from emhass_lens.services.ha_values import last_updated, num, text
 from emhass_lens.services.measurements import FIELDS, QUANTITIES
@@ -207,6 +208,7 @@ async def plan_now(c: Container) -> dict[str, Any]:
     earlier = row_for(plans, slot - SLOT)
     published = c.extras["publish"].last_published_at
     inverter = inverter_now(c)
+    charger = charger_now(c)
     out: dict[str, Any] = {
         "slot_start": iso(slot),
         "slot_end": iso(slot + SLOT),
@@ -221,9 +223,10 @@ async def plan_now(c: Container) -> dict[str, Any]:
         "prev_quantities": await ended_slot(c, earlier, slot - SLOT),
         "quantities": [],
         "inverter": inverter,
-        "charger": charger_now(c),
+        "charger": charger,
         "control": control_now(c),
         **soc_limits(c),
+        "entities": plan_entities(c.settings.current, (charger or {}).get("entity")),
     }
     if found is None:
         return out
