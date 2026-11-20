@@ -6,7 +6,9 @@ set -eu
 cd "$(dirname "$0")"
 RUNTIME="$PWD/.runtime"
 HA_IMAGE="${HA_IMAGE:-ghcr.io/home-assistant/home-assistant:stable}"
-EMHASS_IMAGE="${EMHASS_IMAGE:-ghcr.io/davidusb-geek/emhass:v0.18.8}"
+EMHASS_IMAGE="${EMHASS_IMAGE:-ghcr.io/davidusb-geek/emhass:v0.18.11}"
+# EMHASS 0.18.10+ answers only requests with this token (older versions ignore it); check.py sends the same one
+EMHASS_TOKEN="e2e-emhass-api-token-0123456789abcdef"
 
 rm -rf "$RUNTIME" && mkdir -p "$RUNTIME/ha/custom_components" "$RUNTIME/emhass/data"
 cp ha/configuration.yaml "$RUNTIME/ha/"
@@ -31,6 +33,7 @@ time_zone: Europe/Tallinn
 Latitude: 59.437
 Longitude: 24.7536
 Altitude: 30
+emhass_api_token: $EMHASS_TOKEN
 YAML
 docker run -d --name el-emhass --network el-net -p 15000:5000 -e TZ=Europe/Tallinn \
     -v "$PWD/../backend/tests/fixtures/emhass/emhass_get_config.json:/share/config.json" \
@@ -38,8 +41,9 @@ docker run -d --name el-emhass --network el-net -p 15000:5000 -e TZ=Europe/Talli
     -v "$RUNTIME/emhass/data:/data" "$EMHASS_IMAGE" >/dev/null
 
 # EMHASS installs itself on first start; wait until its web server answers so check.sh doesn't hit a closed port.
+# /healthz is the one route that needs no token; it answers 503 ("degraded") until EMHASS's first run.
 i=0
-until curl -sf -o /dev/null --max-time 2 http://localhost:15000/; do
+until [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://localhost:15000/healthz)" != "000" ]; do
     i=$((i + 1))
     [ "$i" -ge 120 ] && { echo "EMHASS did not come up within 120 s" >&2; exit 1; }
     sleep 1

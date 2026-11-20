@@ -1948,6 +1948,12 @@ export interface components {
         /** Emhass */
         Emhass: {
             /**
+             * API token
+             * @description EMHASS 0.18.10+ answers only requests that carry its API token: the EMHASS App's emhass_api_token option, or the token its own page shows under /api-token. Older versions ignore it.
+             * @default
+             */
+            api_token: string;
+            /**
              * EMHASS address
              * @description Base URL of the EMHASS App, e.g. http://5b918bf2-emhass:5000. Leave empty to look it up through the Supervisor.
              * @default
@@ -4746,6 +4752,7 @@ export interface components {
             /**
              * EMHASS
              * @default {
+             *       "api_token": "",
              *       "base_url": "",
              *       "extra_runtime_params": {},
              *       "ml": {

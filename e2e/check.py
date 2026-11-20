@@ -25,6 +25,7 @@ RUNTIME = HERE / ".runtime"
 LENS = "http://localhost:18101"
 HA = "http://localhost:18123"
 EMHASS = "http://localhost:15000"
+EMHASS_TOKEN = "e2e-emhass-api-token-0123456789abcdef"  # the emhass_api_token up.sh gives EMHASS (0.18.10+)
 results: list[tuple[str, bool, str]] = []
 
 
@@ -154,6 +155,18 @@ def main() -> int:
                 check("matches the HACS integration (parity)", parity["outcome"] == "ok", parity["summary"])
 
             patch(http, {"emhass": {"base_url": EMHASS, "mode": "dry_run"}}, "e2e: EMHASS")
+            run_job(http, "emhass.health")
+            tokenless = run_job(http, "emhass.config_check")
+            emhass = http.get("/api/emhass").json()
+            version = tuple(int(p) for p in re.findall(r"\d+", str(emhass["version"]))[:3])
+            if version >= (0, 18, 10):
+                token_check = next((c for c in emhass["checks"] if c["key"] == "api_token"), None)
+                check(
+                    "names the missing EMHASS API token (0.18.10+)",
+                    token_check is not None and token_check["status"] == "error",
+                    tokenless["summary"],
+                )
+            patch(http, {"emhass": {"api_token": EMHASS_TOKEN}}, "e2e: EMHASS API token")
             check_run = run_job(http, "emhass.config_check")
             emhass = http.get("/api/emhass").json()
             bad = [c["title"] for c in emhass["checks"] if c["status"] == "error"]
@@ -284,6 +297,38 @@ def main() -> int:
                 live["outcome"] == "ok" and pub["outcome"] == "ok" and sent.get("payload") == {},
                 pub["summary"],
             )
+
+            # fractional operating hours (the EV's 3.35 h is 13.4 quarter-hours): EMHASS 0.18.10+ plans whole slots at
+            # the nominal power plus one remainder slot; the energy is hours × nominal power either way
+            def ev_hours(value: float) -> None:
+                ha.post(
+                    "/api/services/input_number/set_value",
+                    json={"entity_id": "input_number.ev_operating_hours_helper", "value": value},
+                )
+                wait_for(lambda: ha.get("/api/states/sensor.ev_operating_hours").json().get("state") == str(value))
+
+            ev_switches = ["input_boolean.ev_charging_enabled", "input_boolean.ev_force_continuous_charging"]
+            ha.post("/api/services/input_boolean/turn_on", json={"entity_id": ev_switches})
+            wait_for(lambda: ha.get(f"/api/states/{ev_switches[1]}").json().get("state") == "on")
+            ev_hours(3.35)
+            fractional = run_job(http, "emhass.mpc")
+            request = http.get(f"/api/runs/{fractional['id']}/artifacts/request").json()
+            rows = (http.get("/api/plan").json().get("current") or {}).get("rows") or []
+            nominal = float((request.get("nominal_power_of_deferrable_loads") or [0])[0])
+            ev_kwh = sum(float(r.get("P_deferrable0") or 0) for r in rows) * 0.25 / 1000
+            partial = [
+                float(r.get("P_deferrable0") or 0) for r in rows if 1 < float(r.get("P_deferrable0") or 0) < nominal - 1
+            ]
+            check(
+                "plans fractional EV hours as their energy (3.35 h, one continuous block)",
+                fractional["outcome"] == "ok"
+                and request.get("operating_hours_of_each_deferrable_load", [None])[0] == 3.35
+                and abs(ev_kwh - 3.35 * nominal / 1000) < 0.05,
+                f"{fractional['summary']}; {ev_kwh:.2f} kWh at {nominal:.0f} W, partial slots {partial}",
+            )
+            ev_hours(3.0)
+            ha.post("/api/services/input_boolean/turn_off", json={"entity_id": ev_switches})
+            wait_for(lambda: ha.get(f"/api/states/{ev_switches[1]}").json().get("state") == "off")
 
             compared = run_job(http, "emhass.costfun_compare", timeout=300)
             costfun = http.get("/api/plan/costfun").json()

@@ -86,6 +86,8 @@ class World:
     # last good plan whose entities EMHASS saved (entity_save), which publish_prefix "all" posts
     emhass_result_ok: bool = True
     emhass_saved_entities: str | None = None
+    emhass_token: str | None = None  # 0.18.10+: every route but /healthz needs "Authorization: Bearer <token>"
+    emhass_busy: int = 0  # 0.18.9+: answer this many next actions with 429 (another optimisation is running)
     emhass_plan_shift: int = 0  # slots EMHASS's plan starts after the anchor EMHASS Lens assumed (clock disagreement)
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -146,6 +148,11 @@ class World:
                 200,
                 json={"status": "ok", "boot_ts": "2026-10-09T00:00:00Z", "versions": {"emhass": self.emhass_version}},
             )
+        if self.emhass_token is not None and request.headers.get("authorization") != f"Bearer {self.emhass_token}":
+            return httpx.Response(401, headers={"WWW-Authenticate": "Bearer"}, json={"error": "unauthorized"})
+        if path.startswith("/action/") and self.emhass_busy > 0:
+            self.emhass_busy -= 1
+            return httpx.Response(429, headers={"Retry-After": "1"}, json={"error": "an optimization is running"})
         if path == "/get-config":
             return httpx.Response(200, json=self.emhass_config)
         if path == "/api/v1/last-run":

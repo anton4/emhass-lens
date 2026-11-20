@@ -77,6 +77,7 @@ class EmhassService:
         self.config: dict[str, Any] | None = None
         self.config_at: datetime | None = None
         self.checks: list[Check] = []
+        self.auth_error: str | None = None  # EMHASS (0.18.10+) refused the last configuration read for its token
         self.boot_ts: Any = None
         self.discovery_log: list[dict[str, Any]] = []
         self.action_lock = asyncio.Lock()
@@ -245,10 +246,13 @@ class EmhassService:
                 config = await self.client.get_config()
             except EmhassError as exc:
                 error = str(exc)
+                self.auth_error = str(exc) if exc.auth else None
+            else:
+                self.auth_error = None
         self.config = config if isinstance(config, dict) else None
         self.config_at = self.c.clock.now()
         ha_tz = self.c.extras["ha"].time_zone
-        self.checks = run_checks(self.config, self.version, self.c.settings.current, ha_tz)
+        self.checks = run_checks(self.config, self.version, self.c.settings.current, ha_tz, auth_error=self.auth_error)
         status = worst(self.checks)
         summary = f"EMHASS {self.version or '?'}: " + ", ".join(
             f"{c.title} {c.status}" for c in self.checks if c.status not in ("ok", "info")

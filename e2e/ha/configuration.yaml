@@ -27,6 +27,12 @@ input_number:
     min: 0
     max: 100
     initial: 80
+  ev_operating_hours_helper:
+    name: EV operating hours (test)
+    min: 0
+    max: 24
+    step: 0.05
+    initial: 3
   ev6_soc_helper:
     name: Home battery SOC (test)
     min: 0
@@ -49,7 +55,7 @@ template:
         state: "{{ states('input_number.ev6_soc_helper') }}"
       - name: ev_operating_hours
         unique_id: test_ev_operating_hours
-        state: "3"
+        state: "{{ states('input_number.ev_operating_hours_helper') }}"
       - name: ev_charging_timesteps
         unique_id: test_ev_charging_timesteps
         state: "20"

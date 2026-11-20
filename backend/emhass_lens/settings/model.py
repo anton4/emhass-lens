@@ -229,6 +229,13 @@ class Emhass(Section):
         "it up through the Supervisor.",
         json_schema_extra=ui(widget="url"),
     )
+    api_token: str = Field(
+        default="",
+        title="API token",
+        description="EMHASS 0.18.10+ answers only requests that carry its API token: the EMHASS App's "
+        "emhass_api_token option, or the token its own page shows under /api-token. Older versions ignore it.",
+        json_schema_extra=ui(widget="secret"),
+    )
     mode: Literal["off", "dry_run", "live"] = Field(
         default="off",
         title="Mode",

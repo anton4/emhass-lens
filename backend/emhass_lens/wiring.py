@@ -51,6 +51,7 @@ def build(c: Container) -> None:
     x["ha"] = HaClient(c.boot.ha_url, c.boot.ha_token, c.clock, c.bus, transport=transport)
     x["supervisor"] = SupervisorClient(c.boot.supervisor_url, c.boot.supervisor_token, transport=transport)
     x["emhass_client"] = EmhassClient(transport=transport)
+    x["emhass_client"].set_token(c.settings.current.emhass.api_token)
     x["prices"] = PriceService(c, x["http_nordpool"])
     x["forecasts"] = ForecastService(c, x["http_forecast"])
     x["pv"] = PvService(c)
@@ -483,6 +484,10 @@ def subscribe(c: Container) -> None:
     def on_emhass_url(old: Settings, new: Settings, paths: list[str]) -> None:
         _spawn(c, _resolve_and_check(c))
 
+    def on_emhass_token(old: Settings, new: Settings, paths: list[str]) -> None:
+        x["emhass_client"].set_token(new.emhass.api_token)
+        c.scheduler.run_now("emhass.config_check")
+
     _spawn(c, c.extras["updates"].check())
 
     def on_checks(old: Settings, new: Settings, paths: list[str]) -> None:
@@ -536,6 +541,7 @@ def subscribe(c: Container) -> None:
     c.settings.subscribe(("inverter.decide_offset_s", "inverter.compare_offset_s"), on_inverter_times)
     c.settings.subscribe("emhass.mpc.slot_offset_s", on_mpc_time)
     c.settings.subscribe("emhass.base_url", on_emhass_url)
+    c.settings.subscribe("emhass.api_token", on_emhass_token)
     c.settings.subscribe(("emhass.mode", "emhass.publish", "emhass.ml", "inputs.deferrable_loads"), on_checks)
     c.settings.subscribe(("prices.sensors", "prices.tariff"), lambda *_: c.scheduler.run_now("parity.check"))
     c.settings.subscribe("emhass.publish.slot_offset_s", on_publish_time)

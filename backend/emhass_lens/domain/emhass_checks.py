@@ -12,6 +12,8 @@ MIN_VERSION = (0, 17, 9)  # GET /api/v1/plan
 RACE_FIXED_VERSION = (0, 18, 2)
 ONE_GRID_VERSION = (0, 18, 6)  # one time grid per request (runtime lists and plan agree across DST)
 RECOMMENDED_VERSION = (0, 18, 8)  # ML load forecast on UTC instants across DST; stale load history refused
+AUTH_VERSION = (0, 18, 10)  # every route but /healthz needs the API token
+AUTH_ADDON_FIXED_VERSION = (0, 18, 11)  # the 0.18.10 App had no token option and no way to show it through ingress
 PUBLISH_ON_BOUNDARY_VERSION = (0, 18, 6)  # continual_publish wakes at slot boundaries, not every minute
 ML_ADVICE = (
     "0.18.8 lines the ML load forecast up with the plan on UTC instants, so it isn't an hour off around DST changes, "
@@ -32,8 +34,33 @@ class Check:
         return asdict(self)
 
 
+def _token_check(ver: tuple[int, ...] | None, token: str, auth_error: str | None) -> Check | None:
+    """The API token EMHASS 0.18.10+ asks for on every route but /healthz."""
+    if auth_error:
+        return Check("api_token", "EMHASS API token", "error", "accepted", "refused", auth_error)
+    needs = ver is not None and ver >= AUTH_VERSION
+    if needs and not token.strip():
+        return Check(
+            "api_token",
+            "EMHASS API token",
+            "error",
+            "set",
+            "empty",
+            "EMHASS 0.18.10+ answers only requests with its API token. Copy the EMHASS App's emhass_api_token "
+            "option (or the token on its /api-token page) to Settings → EMHASS → API token.",
+        )
+    if needs:
+        return Check("api_token", "EMHASS API token", "ok", "accepted", "accepted", "Sent with every request.")
+    return None
+
+
 def run_checks(
-    config: dict[str, Any] | None, version: str | None, settings: Settings, ha_time_zone: str | None
+    config: dict[str, Any] | None,
+    version: str | None,
+    settings: Settings,
+    ha_time_zone: str | None,
+    *,
+    auth_error: str | None = None,
 ) -> list[Check]:
     checks: list[Check] = []
     ver = parse_version(version)
@@ -89,8 +116,36 @@ def run_checks(
         checks.append(
             Check("version", "EMHASS version", "info", "≥ 0.18.8 recommended", version or "?", "Works. " + ML_ADVICE)
         )
+    elif ver < AUTH_VERSION:
+        checks.append(
+            Check(
+                "version",
+                "EMHASS version",
+                "ok",
+                "≥ 0.18.8",
+                version or "?",
+                "Supported. EMHASS 0.18.10+ asks for an API token: before updating, set the EMHASS App's "
+                "emhass_api_token option and the same token under Settings → EMHASS → API token. Skip 0.18.10 and "
+                "update to 0.18.11.",
+            )
+        )
+    elif ver < AUTH_ADDON_FIXED_VERSION:
+        checks.append(
+            Check(
+                "version",
+                "EMHASS version",
+                "info",
+                "≥ 0.18.11 recommended",
+                version or "?",
+                "Works with the API token. The 0.18.10 App has no emhass_api_token option and can't show its token "
+                "through ingress; update to 0.18.11.",
+            )
+        )
     else:
         checks.append(Check("version", "EMHASS version", "ok", "≥ 0.18.8", version or "?", "Supported."))
+    token_check = _token_check(ver, settings.emhass.api_token, auth_error)
+    if token_check is not None:
+        checks.append(token_check)
 
     if not config:
         checks.append(
