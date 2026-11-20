@@ -222,7 +222,7 @@ emhass_lens/
   - Every reconnect re-reads the watched states and re-publishes MQTT. This is also how an HA restart is detected.
   - `EntityCache.read()` returns either the value with its age, or the reason it's unusable: `missing`, `unavailable`, `non_numeric` or `stale`.
 - **EMHASS:** `healthz()`, `last_run()`, `plan()`, `get_config()` and `action(name, payload, timeout)`.
-  - Features are gated on the version reported by `healthz`: `/api/v1/plan` needs ≥0.17.9, the start-grid race fix arrived in 0.18.2, the P10 companion (`pv_power_forecast_p10`) is only sent to ≥0.18.4, and 0.18.5 is the recommended version (DST-safe MPC horizon, `Optimal_Inaccurate` reported as ok).
+  - Features are gated on the version reported by `healthz`: `/api/v1/plan` needs ≥0.17.9, the start-grid race fix arrived in 0.18.2, the P10 companion (`pv_power_forecast_p10`) is only sent to ≥0.18.4, 0.18.5 brought the DST-safe MPC horizon and `Optimal_Inaccurate` reported as ok, 0.18.9 one optimisation at a time (429, retried), and 0.18.10 the API token sent as a Bearer header (`emhass.api_token`); 0.18.11 is the recommended version.
   - One global lock ensures only one action runs at a time.
   - A 200 from an action proves little, so every action is followed by `GET /api/v1/last-run`.
 - **Supervisor:** an async port of MFFR `backend/addon_config.py` (`_call`, `/addons/self/*`), plus `/addons` and `/services/mqtt`.

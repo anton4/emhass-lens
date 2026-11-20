@@ -52,13 +52,27 @@ entry below.
 
 ## Open questions to verify on the real Home Assistant
 These come from docs/PLAN.md §10:
-1. The deployed EMHASS version (need ≥ 0.17.9 for `/api/v1/plan`, ≥ 0.18.2 avoids the grid-boundary waits, 0.18.8 recommended), and the address the App can reach it on.
+1. The deployed EMHASS version (need ≥ 0.17.9 for `/api/v1/plan`, ≥ 0.18.2 avoids the grid-boundary waits, 0.18.11 recommended with its API token in Settings → EMHASS → API token), and the address the App can reach it on.
 2. Whether Server-Sent Events stream through Ingress without buffering (the status chip's panel says "Live updates" when they do). If they don't, every page keeps its timers and the Logs page polls `/api/logs` every 5 s (since 0.3.20).
 3. Whether Mosquitto is installed (needed for Phase 3).
 4. Your live tariff values: Võrk 4? Is excise 0.21 c or 0.307 c?
 5. The Elektrilevi night window in summer: wall-clock 22–07, or winter-time 23–08?
 
 ## Log
+
+### 2026-11-20: EMHASS 0.18.9–0.18.11 (API token, 429), 0.6.1
+- **What changed in EMHASS:** 0.18.9 runs one optimisation at a time (429 + Retry-After) and refuses bad runtime values
+  with 400; 0.18.10 needs `Authorization: Bearer <token>` on every route but `/healthz` (which answers 503
+  "degraded" until the first run); 0.18.11 only fixes the App (`emhass_api_token` option, ingress on 8099). Plan
+  schema 1.1, single-inverter columns unchanged.
+- **Built:** `emhass.api_token` (secret) sent by `EmhassClient`; 401/auth-503 become `EmhassError(auth=True)` and the
+  `api_token` check (`domain/emhass_checks.py`); `action()` retries 429/503 with Retry-After within its timeout.
+  Tests: `tests/test_emhass_auth.py`.
+- **e2e:** 0.18.11 with a token by default, 28/28; 0.18.8 still 27/27. New checks: the missing token, and the EV's
+  fractional 3.35 h with force-continuous on (36.85 kWh, one 4.4 kW slot, 0.3 s). The 429 retry is covered by unit
+  tests only (two overlapping calls can't be timed reliably against a real EMHASS).
+- **Owner, on the real HA:** update the App, set `emhass_api_token` in the EMHASS App and the same token in EMHASS Lens,
+  then update EMHASS to 0.18.11 (skip 0.18.10).
 
 ### 2026-11-14: the Plan page rebuilt (tiles, entities, schedule, taller charts) and five tabs (0.6.0)
 Built from the design canvas "EMHASS Lens Redesign" (https://claude.ai/artifact/UQ3eQ4aArLdUDnjZnziem2, boards

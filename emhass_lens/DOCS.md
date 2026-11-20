@@ -11,7 +11,7 @@ EMHASS Lens drives [EMHASS](https://github.com/davidusb-geek/emhass), and you ca
 
 1. Start the App and open **EMHASS Lens** from the sidebar.
 2. Go to **Settings** and work through the sections:
-   - **EMHASS**: the address of your EMHASS App. Leave it empty to look it up automatically. The mode starts as **Off**.
+   - **EMHASS**: the address of your EMHASS App. Leave it empty to look it up automatically. With EMHASS 0.18.10 or later, also its **API token** (see [EMHASS versions](#emhass-versions)). The mode starts as **Off**.
    - **Inputs**: the entities for battery state of charge, the target SOC and your deferrable loads (e.g. EV charging).
    - **Prices**: your Elektrilevi network package and the other fees.
    - **Price forecast** and **PV forecast**.
@@ -285,7 +285,22 @@ While EMHASS computes something for EMHASS Lens (an MPC solve, a fit or a tune),
 
 EMHASS Lens needs EMHASS **0.17.9** or later (the plan API). With **0.18.2** or later it no longer has to wait out the seconds around a slot boundary. **0.18.6** is recommended: EMHASS reads the clock once per request, so the lists EMHASS Lens sends and the plan share one time grid, also across the DST changes (0.18.5 already kept the MPC horizon right across them and counts a solution EMHASS calls `Optimal_Inaccurate` as a plan instead of an error). After each live run EMHASS Lens checks that the plan starts at the slot its lists were built for; if not, the run's summary says by how many slots the prices and forecasts are off. The Health page's EMHASS card shows the version and the configuration checks.
 
+**0.18.11** is recommended, with its API token set in both Apps. From **0.18.10** EMHASS answers only requests that carry its API token; only `/healthz` stays open. Update in this order:
+
+1. Update EMHASS Lens to 0.6.1 or later.
+2. In the EMHASS App's **Configuration** tab, set `emhass_api_token` to a long random string (at least 16 characters). If you leave it empty, EMHASS makes one up and shows it on its own page under `/api-token`.
+3. Paste the same token into EMHASS Lens: **Settings → EMHASS → API token**. Older EMHASS versions ignore it, so it can go in before the update.
+4. Update EMHASS to 0.18.11. Skip 0.18.10: its App has no `emhass_api_token` option and can't show its token through the sidebar.
+5. Check that Health → EMHASS shows **EMHASS API token: accepted**.
+
+Without the token, or with a wrong one, the check says so, and every run fails with *EMHASS asks for an API token* or *EMHASS rejected the API token* until it is fixed. The token is a secret: it is masked in the API and in the logs.
+
 What EMHASS Lens uses from the 0.18 releases:
+
+- **API token (0.18.10).** Sent with every request as `Authorization: Bearer …` (above).
+- **One optimisation at a time (0.18.9).** EMHASS refuses an optimisation while another one is running (HTTP 429). EMHASS Lens waits as long as EMHASS asks and sends it again, within the run's time limit. That happens when something else, such as an automation or the HACS integration, calls EMHASS at the same moment.
+- **Fractional operating hours (0.18.10).** A deferrable load's hours that aren't whole quarter-hours, such as the EV's 3.35 h (13.4 quarter-hours), are planned as whole quarter-hours at the load's power plus one quarter-hour at part of it: 3.35 h at 11 kW is 13 quarter-hours at 11 kW and one at 4.4 kW, 36.85 kWh in all. The EV charger control sets that part as a lower current.
+- **Stricter runtime values (0.18.9).** EMHASS refuses (HTTP 400) a `custom_*_id` outside the `sensor.` domain and file names with a path in them. Check **Settings → EMHASS → Extra runtime parameters** if you put such keys there.
 
 - **Running now (0.18.2).** Settings → **Inputs → Deferrable loads → Running now when** names an entity that says the load is running right now, with **Running states** listing the states that mean running, for example the ABB charger's `sensor.abb_terra_ac_charger_charging_state_raw` with `4`. EMHASS then plans a load that is on as on, instead of scheduling a fresh start with its startup penalty. Nothing is sent while the field is empty.
 - **More than one battery (0.18.0).** EMHASS with `number_of_batteries` above 1 publishes `SOC_opt_0`, `SOC_opt_1`, … instead of `SOC_opt`; the Plan page, This slot and the plan-published event read them. EMHASS Lens still sends one battery SOC pair, which EMHASS applies to every battery, so the configuration check warns.
