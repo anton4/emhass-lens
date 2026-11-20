@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1
+
+Ready for EMHASS 0.18.11, now the recommended version. Update EMHASS Lens first and set the token, then EMHASS (the steps are in the docs under *EMHASS versions*).
+- EMHASS: a new setting, **Settings → EMHASS → API token**. EMHASS 0.18.10 and later answer only requests with their API token (the EMHASS App's `emhass_api_token` option). EMHASS Lens sends it with every request; older EMHASS versions ignore it. It is a secret, masked in the API and the logs.
+- Health: the EMHASS card checks the token. A missing or rejected token is an error that names the setting, and every run's error says the same.
+- MPC: EMHASS 0.18.9 runs one optimisation at a time and refuses another with HTTP 429. EMHASS Lens waits as long as EMHASS asks and sends the request again, within the run's time limit.
+- Health: 0.18.11 is the recommended EMHASS version; 0.18.10 works but its App can't show the token.
+- Tests: the end-to-end tests run EMHASS 0.18.11 with a token by default, and check that the EV's fractional hours (3.35 h) are planned as their energy.
+
 ## 0.6.0
 
 The Plan page is rebuilt around what happens now and what happens next.
