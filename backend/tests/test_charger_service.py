@@ -153,8 +153,7 @@ def test_the_soc_stop_fires_once_after_the_holding_time(tmp_path: Path, world: W
         assert soc["since"] is not None and soc["fired"] is False and soc["due_at"] is not None
         before = newest_id(client, "charger.decide")
         assert before == 0
-        # keep the live scheduler's minute tick out of the way: it would add an EMHASS adjustment right after the
-        # stop (the mode resumes charging once the target is back at 100 %) and muddle the calls asserted below
+        # keep the live scheduler's minute tick out of the way while the stop's calls are asserted
         assert client.post("/api/jobs/charger.tick/pause").status_code == 200
         clock.advance(seconds=60)  # the scheduler may fire the overdue stop itself; run it by hand as well
         run_job(client, "charger.soc_stop")
@@ -162,19 +161,29 @@ def test_the_soc_stop_fires_once_after_the_holding_time(tmp_path: Path, world: W
         assert stopped["outcome"] == "ok", stopped
         assert (
             stopped["summary"]
-            == "Did 'Target SoC reached: stop charging' (soc_limit): press stop, limit 0 A, target SoC back to 100 % "
-            "· mode EMHASS, charging, was 8 A, car 85 %, target 80 %"
+            == "Did 'Target SoC reached: stop charging' (soc_limit): press stop, limit 0 A, mode Manual, "
+            "target SoC back to 100 % · mode EMHASS, charging, was 8 A, car 85 %, target 80 %"
         )
-        calls = [s[0] for s in world.ha_services if s[0].startswith(("button", "number", "notify", "input_number"))]
-        assert calls == ["button/press", "number/set_value", "notify/mobile_app_test", "input_number/set_value"]
+        calls = [s[0] for s in world.ha_services if s[0].startswith(("button", "number", "notify", "input_"))]
+        assert calls == [
+            "button/press",
+            "number/set_value",
+            "input_select/select_option",
+            "notify/mobile_app_test",
+            "input_number/set_value",
+        ]
         assert world.ha_states[TARGET_SOC]["state"] == "100.0" and world.ha_states[LIMIT]["state"] == "0.0"
-        assert client.get(f"/api/runs/{stopped['id']}/artifacts/charger_readback").json()["agree"] is True
-        # the target is 100 % now: the SoC clock resets, and EMHASS mode resumes charging (the automation does too)
+        assert world.ha_states[MODE]["state"] == "Manual"
+        readback = client.get(f"/api/runs/{stopped['id']}/artifacts/charger_readback").json()
+        assert readback["agree"] is True
+        assert [f["field"] for f in readback["fields"]] == ["current_limit_a", "target_soc", "charge_mode"]
+        # the target is 100 % now, but the mode is Manual: neither the tick nor EMHASS's next slot starts the car
         assert client.post("/api/jobs/charger.tick/resume").status_code == 200
         run_job(client, "charger.tick")
         assert client.get("/api/charger").json()["soc"] == {"since": None, "fired": False, "due_at": None}
-        resumed = wait_for_run(client, "charger.decide", stopped["id"], summary="Did 'EMHASS")
-        assert "(emhass_adjust): limit 8 A" in resumed["summary"], resumed
+        after = run_job(client, "charger.decide")
+        assert after["outcome"] == "noop" and "charge mode is 'Manual'" in after["summary"], after
+        assert world.ha_states[LIMIT]["state"] == "0.0"
         run_job(client, "charger.soc_stop")  # nothing due: no second stop
         runs = client.get("/api/runs", params={"job": "charger.decide"}).json()
         assert len([r for r in runs if "(soc_limit)" in (r["summary"] or "")]) == 1

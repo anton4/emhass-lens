@@ -91,7 +91,7 @@ export function ChargerDecisionView({
 function actionText(decision: ChargerDecision): string {
   switch (decision.action) {
     case 'stop_soc':
-      return 'press stop, current limit 0 A, target SoC back to 100 %'
+      return 'press stop, current limit 0 A, mode Manual, target SoC back to 100 %'
     case 'start':
       return `press start, current limit ${decision.target_current_a} A`
     case 'set_current':

@@ -418,7 +418,7 @@ export function chargerRules(limits: ChargerSettings['limits'] | undefined): Rul
       id: 'soc_limit',
       label: 'Target SoC reached: stop charging',
       when: `The car's SoC has been at or above the target SoC for ${minutes} min (any mode, any state)`,
-      sets: 'press stop, current limit 0 A, a phone message, target SoC back to 100 %',
+      sets: 'press stop, current limit 0 A, charge mode Manual, a phone message, target SoC back to 100 %',
     },
     {
       id: 'emhass_start',

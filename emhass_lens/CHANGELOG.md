@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- EV charger: when the car reaches the target SoC, EMHASS Lens now also switches the charge mode to **Manual**, as its phone message says. Before, the mode stayed on EMHASS, and once the target was back at 100 % the next plan that gave the car power started it again and charged it to 100 %. Choose EMHASS or Excess Solar again when you want the car to charge.
+- EV charger: in Live mode the read-back after a stop also checks that the charge mode shows Manual.
+
 ## 0.6.1
 
 Ready for EMHASS 0.18.11, now the recommended version. Update EMHASS Lens first and set the token, then EMHASS (the steps are in the docs under *EMHASS versions*).

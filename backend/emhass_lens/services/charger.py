@@ -54,6 +54,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("emhass_lens.charger")
 
 Call = dict[str, Any]
+MANUAL = "Manual"  # the charge mode helper's option that leaves the charger alone
 
 
 class ChargerService:
@@ -168,6 +169,7 @@ class ChargerService:
             current_limit_a=num(self._state(e.current_limit_number)),
             state_raw=integer(state, -1) if state is not None else None,
             target_soc=num(self._state(e.target_soc_number)),
+            charge_mode=text(self._state(e.charge_mode_select)),
         )
 
     def preconditions(self) -> str | None:
@@ -353,9 +355,16 @@ class ChargerService:
         limit = {"service": "number.set_value", "entity_id": e.current_limit_number, "value": decision.target_current_a}
         notify: list[Call] = [{"service": "notify", "message": decision.notify}] if decision.notify else []
         if decision.action == "stop_soc":
+            # Manual first, so the next EMHASS slot can't start the car again once the target is back to 100 %.
+            manual: list[Call] = (
+                [{"service": "input_select.select_option", "entity_id": e.charge_mode_select, "option": MANUAL}]
+                if e.charge_mode_select
+                else []
+            )
             return [
                 {"service": "button.press", "entity_id": e.stop_button},
                 limit,
+                *manual,
                 *notify,
                 {"service": "input_number.set_value", "entity_id": e.target_soc_number, "value": 100},
             ]
@@ -389,7 +398,8 @@ class ChargerService:
         limit_set = any(c["ok"] for c in done if c.get("service") == "number.set_value")
         if limit_set and decision.target_current_a is not None:
             self.last_applied = {"target_a": decision.target_current_a, "at": self.c.clock.now()}
-        result = await self._read_back(decision)
+        manual = MANUAL if any(c.get("service") == "input_select.select_option" for c in calls) else None
+        result = await self._read_back(decision, manual)
         ctx.run.artifact("charger_readback", result)
         failed = [c for c in done if c["ok"] is False and not str(c["service"]).startswith("notify")]
         notify_failed = any(c["ok"] is False and str(c["service"]).startswith("notify") for c in done)
@@ -402,12 +412,17 @@ class ChargerService:
             + ("; the notification failed" if notify_failed else "")
         )
 
-    async def _read_back(self, decision: ChargerDecision, attempts: int = 10, every_s: float = 0.5) -> dict[str, Any]:
+    async def _read_back(
+        self, decision: ChargerDecision, manual: str | None = None, attempts: int = 10, every_s: float = 0.5
+    ) -> dict[str, Any]:
         e = self.c.settings.current.charger.entities
         result: dict[str, Any] = {}
+        ids = [e.current_limit_number, e.charging_state_sensor, e.target_soc_number]
+        if manual is not None:
+            ids.append(e.charge_mode_select)
         for attempt in range(attempts):
-            await self._reread([e.current_limit_number, e.charging_state_sensor, e.target_soc_number])
-            result = compare(decision, self.observed())
+            await self._reread(ids)
+            result = compare(decision, self.observed(), manual)
             if result["agree"] or attempt == attempts - 1:
                 break
             await self.c.clock.wait(asyncio.Event(), every_s)
