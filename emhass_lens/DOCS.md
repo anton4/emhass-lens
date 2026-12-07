@@ -275,6 +275,8 @@ EMHASS forecasts the house load with a model trained on your load sensor (`load_
 
 **Refused history (EMHASS 0.18.8+).** EMHASS refuses the ML forecast when it can't trust the load sensor's recent history: a gap of a quarter-hour or more (unavailable or unknown) in the model's last window (the lag count, 3 days by default), a short or stale history, or a sensor that stopped reporting. That would fail the whole run, so EMHASS Lens sends it again at once with `load_forecast_method: naive` (yesterday's load). The run's summary says so, Health shows *EMHASS refused its ML load forecast* for two hours, and the next runs try the ML forecast again.
 
+**No usable model (EMHASS 0.20+).** EMHASS 0.20 keeps its models in its private `/data` folder and signs them with a key of its own. When EMHASS's `data_path` is a shared folder such as `/share/emhass`, the model fitted by an older version isn't found after the update. A model EMHASS didn't sign itself isn't trusted either. Every run would then fail, so EMHASS Lens sends it again at once with the naive load forecast. Health shows *EMHASS has no usable ML load model* until the model is fitted again. With *Fit right away when the model can't serve the runs* on (the default), EMHASS Lens fits it after the next live MPC run, at most every 6 hours; otherwise press **Fit**. A run that forecasts with the model, fitted here or in EMHASS, clears the warning.
+
 **Tune** is different: EMHASS's tuner picks its own lag count from 6 h, 12 h, 1 day, 1.5 days, 2 days, 2.5 days or 3 days, and a tuned model forecasts only that far. Once tomorrow's prices and a forecast day are in, the horizon is about 2.5 days, so a model tuned to 1.5 days (144 slots) makes every run fail with "Unable to obtain 233 lags_opt values". EMHASS Lens recognises that answer, remembers how far the model reaches and plans again at once with the horizon cut to it; later runs are cut straight away. Health shows *EMHASS's load model forecasts only N slots* meanwhile. **Fit** restores the full horizon; after a day EMHASS Lens tries the full horizon again by itself, in case the model was fitted elsewhere.
 
 **Automatic fit.** Settings → EMHASS → ML load forecast → *Fit the model automatically* (every night by default) fits the model right after the first MPC run from 03:00, so it keeps up with the house; *Fit right away when the model can't serve the runs* fits after the next run when the model is a short tuned one or the lag count changed (at most every 6 hours). Both only while EMHASS Lens drives EMHASS (live with Auto MPC); in dry run EMHASS is never touched. It never tunes. MPC runs are refused while EMHASS fits, so a slow fit costs at most one quarter's run. The Fit job on the Health page marks automatic fits.
@@ -285,7 +287,7 @@ While EMHASS computes something for EMHASS Lens (an MPC solve, a fit or a tune),
 
 EMHASS Lens needs EMHASS **0.17.9** or later (the plan API). With **0.18.2** or later it no longer has to wait out the seconds around a slot boundary. **0.18.6** is recommended: EMHASS reads the clock once per request, so the lists EMHASS Lens sends and the plan share one time grid, also across the DST changes (0.18.5 already kept the MPC horizon right across them and counts a solution EMHASS calls `Optimal_Inaccurate` as a plan instead of an error). After each live run EMHASS Lens checks that the plan starts at the slot its lists were built for; if not, the run's summary says by how many slots the prices and forecasts are off. The Health page's EMHASS card shows the version and the configuration checks.
 
-**0.18.11** is recommended, with its API token set in both Apps. From **0.18.10** EMHASS answers only requests that carry its API token; only `/healthz` stays open. Update in this order:
+**0.18.11** or later is recommended, with its API token set in both Apps. From **0.18.10** EMHASS answers only requests that carry its API token; only `/healthz` stays open. Update in this order:
 
 1. Update EMHASS Lens to 0.6.1 or later.
 2. In the EMHASS App's **Configuration** tab, set `emhass_api_token` to a long random string (at least 16 characters). If you leave it empty, EMHASS makes one up and shows it on its own page under `/api-token`.
@@ -294,6 +296,21 @@ EMHASS Lens needs EMHASS **0.17.9** or later (the plan API). With **0.18.2** or 
 5. Check that Health → EMHASS shows **EMHASS API token: accepted**.
 
 Without the token, or with a wrong one, the check says so, and every run fails with *EMHASS asks for an API token* or *EMHASS rejected the API token* until it is fixed. The token is a secret: it is masked in the API and in the logs.
+
+**0.20.0** is the newest and works without any change in EMHASS Lens's settings. To update from 0.18 or 0.19:
+
+1. Update EMHASS Lens to 0.6.3 or later.
+2. On a version before 0.18.11, set the API token first (the steps above).
+3. Take a Home Assistant backup that includes the EMHASS App, then update EMHASS straight to 0.20.0. 0.19 has nothing EMHASS Lens needs on its own.
+4. Check Health → EMHASS. If EMHASS's `data_path` is `/share/emhass`, the first runs plan with the naive load forecast until the model is fitted again (see [The ML load forecast](#the-ml-load-forecast)).
+
+What changes in EMHASS 0.20 for you:
+
+- **Its files move to `/data`.** Results (`opt_res_latest.csv`), the saved entities, the logs and the models are written only to the EMHASS App's private `/data` folder; a `data_path` such as `/share/emhass` is read for CSV inputs only. EMHASS Lens reads none of these files. A script or automation of yours that read them from `/share` should read the published sensors or `/api/v1/plan` instead.
+- **Framing.** EMHASS's own page may no longer be shown in a frame from another origin, such as an iframe or Webpage card that embeds `http://<host>:5000`. Set the EMHASS App's `emhass_frame_ancestors` option to allow it. The sidebar (ingress) keeps working.
+- **Host names.** With its API token off, EMHASS refuses names it can't tell are local, such as Tailscale's `*.ts.net` or a public domain; list them in `emhass_allowed_hosts`. EMHASS Lens calls EMHASS by its App host name or IP address and sends the token, so it needs nothing.
+- **`continual_publish`** now starts only from EMHASS's saved configuration. EMHASS Lens publishes by itself and checks that it stays off.
+- **Limits.** EMHASS refuses (HTTP 400) runtime values far beyond any real setup, such as a horizon above 5760 steps or more than 730 days of history. EMHASS Lens's own values stay well inside them. Check **Extra runtime parameters** if you put large lists there.
 
 What EMHASS Lens uses from the 0.18 releases:
 
