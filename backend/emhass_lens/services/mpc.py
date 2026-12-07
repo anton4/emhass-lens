@@ -21,7 +21,7 @@ from emhass_lens.domain.issues import Issue, errors
 from emhass_lens.domain.mpc import solver_budget as budget
 from emhass_lens.domain.mpc.anchor import anchor_slot, hazard_wait
 from emhass_lens.domain.mpc.compare import costfun_of
-from emhass_lens.domain.mpc.ml_refusal import ml_refused
+from emhass_lens.domain.mpc.ml_refusal import ml_model_missing, ml_refused
 from emhass_lens.domain.mpc.model_steps import short_model
 from emhass_lens.domain.mpc.payload import BuildResult, build
 from emhass_lens.domain.mpc.validate import validate
@@ -358,22 +358,36 @@ class MpcService:
                     response, last_run, sent_at = await self._attempt(ctx, retry, "_retry")
                 else:
                     log.warning("%s; no time left for a retry before the publish", why)
-            # EMHASS ≥ 0.18.8 refuses its ML load forecast from history it can't trust, failing the whole run: plan
-            # again with the naive one (yesterday's load) so there is a plan (domain/mpc/ml_refusal.py)
-            refused = ml_refused(response.error_lines) if response.error and retried is None else None
-            if refused and payload.get("load_forecast_method") != "naive":
-                log.warning("EMHASS refused its ML load forecast (%s); planning again with the naive one", refused)
+            # EMHASS ≥ 0.18.8 refuses its ML load forecast from history it can't trust, and EMHASS ≥ 0.20 has no model
+            # it can use after the update when the old one was in a shared data_path or isn't signed. Either fails the
+            # whole run: plan again with the naive one (yesterday's load) so there is a plan (domain/mpc/ml_refusal.py)
+            refused: str | None = None
+            missing: str | None = None
+            ml_used = payload.get("load_forecast_method") != "naive"
+            if response.error and retried is None and ml_used:
+                refused = ml_refused(response.error_lines)
+                missing = None if refused else ml_model_missing(response.error_lines)
+            ml = self.c.extras["ml"]
+            if refused or missing:
+                if refused:
+                    log.warning("EMHASS refused its ML load forecast (%s); planning again with the naive one", refused)
+                else:
+                    log.warning("EMHASS has no usable ML load model (%s); planning again with the naive one", missing)
                 naive = {**payload, "load_forecast_method": "naive"}
                 ctx.run.artifact("request_retry", naive)
                 payload = naive
                 response, last_run, sent_at = await self._attempt(ctx, naive, "_retry")
-                await self.c.extras["ml"].note_refused(refused, ctx.run.id)
-            else:
-                refused = None
+                if refused:
+                    await ml.note_refused(refused, ctx.run.id)
+                else:
+                    await ml.note_model_missing(str(missing), ctx.run.id)
+            elif payload.get("load_forecast_method") == "mlforecaster" and not response.error:
+                await ml.clear_model_missing()  # EMHASS forecast with its model, fitted here or elsewhere
+        fallback = _fallback(refused, missing)
         if last_run is None:
             ctx.run.outcome, ctx.run.error = ("timeout" if "timed out" in response.error else "error"), response.error
-            if refused:
-                ctx.run.error = _naive_failed(refused, response.error)
+            if fallback:
+                ctx.run.error = _naive_failed(fallback, response.error)
             return
         status = last_run.get("status")
         fresh = _fresh(last_run, sent_at)
@@ -385,8 +399,8 @@ class MpcService:
                 ctx.run.error = (
                     f"{retried[1]}; the retry with a {mpc.retry_mip_gap * 100:g} % MIP gap failed: {response.error}"
                 )
-            if refused:
-                ctx.run.error = _naive_failed(refused, response.error)
+            if fallback:
+                ctx.run.error = _naive_failed(fallback, response.error)
             await self.on_short_model(ctx, response.body)
             return
         if not fresh:  # anything EMHASS reports about an older run says nothing about this request
@@ -400,8 +414,8 @@ class MpcService:
             error = budget.explain_error(last_run, used_limit, response.body)
             if retried is not None:
                 error = f"{retried[1]}; the retry with a {mpc.retry_mip_gap * 100:g} % MIP gap failed too: {error}"
-            if refused:
-                error = _naive_failed(refused, error)
+            if fallback:
+                error = _naive_failed(fallback, error)
             ctx.run.error = error
             return
         if status == "infeasible":
@@ -435,6 +449,8 @@ class MpcService:
             )
         if refused:
             ctx.run.summary += f" with the naive load forecast (EMHASS refused the ML one: {refused})"
+        elif missing:
+            ctx.run.summary += f" with the naive load forecast (EMHASS has no usable ML load model: {missing})"
         ctx.run.summary += await self._anchor_note(result, ctx.run.id)
         ctx.run.summary += await self._costfun_note(result)
         self.c.bus.publish("plan.updated", {"run_id": ctx.run.id})
@@ -535,5 +551,14 @@ def _fresh(last_run: dict[str, Any] | None, sent_at: datetime) -> bool:
     return stamp is not None and stamp >= sent_at.replace(microsecond=0)
 
 
-def _naive_failed(refused: str, error: str) -> str:
-    return f"EMHASS refused its ML load forecast ({refused}); the retry with the naive one failed: {error}"
+def _fallback(refused: str | None, missing: str | None) -> str | None:
+    """Why the run was planned again with the naive load forecast, in words, or None."""
+    if refused:
+        return f"EMHASS refused its ML load forecast ({refused})"
+    if missing:
+        return f"EMHASS has no usable ML load model ({missing})"
+    return None
+
+
+def _naive_failed(fallback: str, error: str) -> str:
+    return f"{fallback}; the retry with the naive one failed: {error}"

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.3
+
+Ready for EMHASS 0.20.0. Update EMHASS Lens first, then EMHASS (the steps are in the docs under *EMHASS versions*).
+- MPC: EMHASS 0.20 keeps its models in its private `/data` folder and signs them, so after the update a load model from a shared `data_path` (`/share/emhass`) or an older version can't be used, and every run would fail. EMHASS Lens now plans that run again with the naive load forecast, as it does when EMHASS refuses the load history, and fits the model after the next live run (with *Fit right away when the model can't serve the runs*, at most every 6 hours).
+- Health: *EMHASS has no usable ML load model* shows until the model is fitted again, here or in EMHASS.
+- Health: the EMHASS card names 0.20.0 as the newest version, and on older versions says what changes with it.
+- Tests: the end-to-end tests run EMHASS 0.20.0 by default and still pass on 0.18.11. From 0.19, EMHASS no longer finds a plan within a 1 ms solver limit (it stopped warm-starting the solver), so that check now expects the time-limit error instead.
+
 ## 0.6.2
 
 - EV charger: when the car reaches the target SoC, EMHASS Lens now also switches the charge mode to **Manual**, as its phone message says. Before, the mode stayed on EMHASS, and once the target was back at 100 % the next plan that gave the car power started it again and charged it to 100 %. Choose EMHASS or Excess Solar again when you want the car to charge.

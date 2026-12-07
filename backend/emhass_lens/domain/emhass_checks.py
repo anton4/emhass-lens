@@ -14,6 +14,7 @@ ONE_GRID_VERSION = (0, 18, 6)  # one time grid per request (runtime lists and pl
 RECOMMENDED_VERSION = (0, 18, 8)  # ML load forecast on UTC instants across DST; stale load history refused
 AUTH_VERSION = (0, 18, 10)  # every route but /healthz needs the API token
 AUTH_ADDON_FIXED_VERSION = (0, 18, 11)  # the 0.18.10 App had no token option and no way to show it through ingress
+SIGNED_MODELS_VERSION = (0, 20, 0)  # models and results only in EMHASS's private /data; models signed
 PUBLISH_ON_BOUNDARY_VERSION = (0, 18, 6)  # continual_publish wakes at slot boundaries, not every minute
 ML_ADVICE = (
     "0.18.8 lines the ML load forecast up with the plan on UTC instants, so it isn't an hour off around DST changes, "
@@ -139,6 +140,21 @@ def run_checks(
                 version or "?",
                 "Works with the API token. The 0.18.10 App has no emhass_api_token option and can't show its token "
                 "through ingress; update to 0.18.11.",
+            )
+        )
+    elif ver < SIGNED_MODELS_VERSION:
+        checks.append(
+            Check(
+                "version",
+                "EMHASS version",
+                "ok",
+                "≥ 0.18.8",
+                version or "?",
+                "Supported; 0.20.0 is the newest. It keeps models and results in its private /data folder and signs "
+                "the models, so the load model has to be fitted again once after the update when EMHASS's data_path "
+                "is a shared folder such as /share/emhass: EMHASS Lens plans with the naive load forecast meanwhile "
+                "and fits it after the next live run. An iframe or Webpage card that shows EMHASS's own page from "
+                "port 5000 needs the emhass_frame_ancestors option; EMHASS Lens and the sidebar need nothing.",
             )
         )
     else:

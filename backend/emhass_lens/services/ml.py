@@ -23,6 +23,7 @@ STEPS_MAX_AGE = timedelta(hours=24)  # then the full horizon is tried again (a r
 FULL_HORIZON_VERSION = (0, 18, 8)  # a tuned model forecasts the whole grid, not just its lags_opt steps
 REFUSED_KEY = "ml.refused"  # {at, reason, run_id}: EMHASS last refused its ML load forecast (0.18.8+)
 REFUSED_SHOWN = timedelta(hours=2)
+MISSING_KEY = "ml.model_missing"  # {at, reason, run_id}: EMHASS had no load model it could use (0.20+), until a fit
 
 
 class MlService:
@@ -32,11 +33,16 @@ class MlService:
         self._steps_loaded = False
         self._refused: dict[str, Any] | None = None
         self._refused_loaded = False
+        self._missing: dict[str, Any] | None = None
+        self._missing_loaded = False
         self._auto: asyncio.Task[None] | None = None
 
     # --- automatic fit (domain/ml_schedule.py decides when) ----------------------------------------------
     def fault(self, now: datetime) -> str | None:
         """Why the model can't serve the runs, in words, or None."""
+        missing = self.model_missing_info()
+        if missing:
+            return f"EMHASS has no usable load model ({missing.get('reason')})"
         short = self.short_info(now)
         if short:
             return f"it forecasts only {short['steps']} of {short['wanted']} slots (a tuned model)"
@@ -119,6 +125,24 @@ class MlService:
         value = {"at": iso(self.c.clock.now()), "reason": reason, "run_id": run_id}
         self._refused, self._refused_loaded = value, True
         await self.c.app_db.run(self.c.kv_set, REFUSED_KEY, value)
+
+    # --- EMHASS without a load model it can use (0.20+: models live in /data and are signed) -----------------------
+    def model_missing_info(self) -> dict[str, Any] | None:
+        """The last run that found no usable model, until a fit (or a run that used the model) clears it."""
+        if not self._missing_loaded:
+            self._missing, self._missing_loaded = self.c.kv_get(MISSING_KEY), True
+        return self._missing
+
+    async def note_model_missing(self, reason: str, run_id: int | None) -> None:
+        value = {"at": iso(self.c.clock.now()), "reason": reason, "run_id": run_id}
+        self._missing, self._missing_loaded = value, True
+        await self.c.app_db.run(self.c.kv_set, MISSING_KEY, value)
+
+    async def clear_model_missing(self) -> None:
+        if self.model_missing_info() is None:
+            return
+        self._missing, self._missing_loaded = None, True
+        await self.c.app_db.run(self.c.kv_set, MISSING_KEY, None)
 
     async def learn_steps(self, steps: int, wanted: int) -> None:
         value = {"steps": steps, "wanted": wanted, "seen_at": iso(self.c.clock.now())}
@@ -204,6 +228,7 @@ class MlService:
                 },
             )
             await self.forget_steps()  # a fitted model forecasts num_lags slots again
+            await self.clear_model_missing()
             assert ctx.run is not None
             ctx.run.summary = f"Fitted {payload['sklearn_model']} with {payload['num_lags']} lags" + (
                 f" (automatic: {auto})" if auto else ""

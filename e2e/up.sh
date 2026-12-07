@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")"
 RUNTIME="$PWD/.runtime"
 HA_IMAGE="${HA_IMAGE:-ghcr.io/home-assistant/home-assistant:stable}"
-EMHASS_IMAGE="${EMHASS_IMAGE:-ghcr.io/davidusb-geek/emhass:v0.18.11}"
+EMHASS_IMAGE="${EMHASS_IMAGE:-ghcr.io/davidusb-geek/emhass:v0.20.0}"
 # EMHASS 0.18.10+ answers only requests with this token (older versions ignore it); check.py sends the same one
 EMHASS_TOKEN="e2e-emhass-api-token-0123456789abcdef"
 

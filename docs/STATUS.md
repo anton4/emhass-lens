@@ -52,13 +52,34 @@ entry below.
 
 ## Open questions to verify on the real Home Assistant
 These come from docs/PLAN.md §10:
-1. The deployed EMHASS version (need ≥ 0.17.9 for `/api/v1/plan`, ≥ 0.18.2 avoids the grid-boundary waits, 0.18.11 recommended with its API token in Settings → EMHASS → API token), and the address the App can reach it on.
+1. The deployed EMHASS version (need ≥ 0.17.9 for `/api/v1/plan`, ≥ 0.18.2 avoids the grid-boundary waits, 0.18.11 or later with its API token in Settings → EMHASS → API token; 0.20.0 is the newest), its `data_path` (`/share/emhass` means one refit after 0.20), and the address the App can reach it on.
 2. Whether Server-Sent Events stream through Ingress without buffering (the status chip's panel says "Live updates" when they do). If they don't, every page keeps its timers and the Logs page polls `/api/logs` every 5 s (since 0.3.20).
 3. Whether Mosquitto is installed (needed for Phase 3).
 4. Your live tariff values: Võrk 4? Is excise 0.21 c or 0.307 c?
 5. The Elektrilevi night window in summer: wall-clock 22–07, or winter-time 23–08?
 
 ## Log
+
+### 2026-12-07: EMHASS 0.19.0 and 0.20.0, 0.6.3 (not pushed)
+- **What changed in EMHASS that matters here:** 0.20 writes results, entities, logs and models only to its private
+  `/data`, reads a shared `data_path` (`/share/emhass`) for CSV inputs only, and signs models (HMAC). An old model
+  is then "not found" or "not loaded … Run forecast-model-fit to fit it again", and naive-mpc-optim fails. Also new:
+  Host/Origin/framing guards (off for Lens: it sends the token and no `Origin`), `PARAM_BOUNDS` (Lens is far inside),
+  and `continual_publish` only from the saved config. 0.19: new web UI, the Dantzig-Wolfe/participant API, `soc_floor`
+  and `battery_discharge_availability` for naive-mpc-optim, and no HiGHS warm start on a cache hit (#1364).
+  `/api/v1/plan` columns are unchanged.
+- **Built:** `ml_model_missing()` (`domain/mpc/ml_refusal.py`). MPC replans with the naive load forecast and notes
+  `ml.model_missing`; `MlService.fault()` reports it, so the existing fit-on-fault path fits after the next live run
+  (at most every 6 h). A fit, or a run that forecasts with the model, clears it. Health problem `ml.model_missing`.
+  The version check names 0.20.0. Tests: `tests/test_ml_refusal.py` (World flag `emhass_model_missing`).
+- **e2e:** 0.20.0 by default, 28/28; 0.18.11 still 28/28. With no warm start, a 1 ms solver limit finds no incumbent
+  from 0.19, so that check expects the time-limit error there. The missing-model path is unit-tested only, because
+  e2e sends its own load forecast and never uses the ML model.
+- **Owner, on the real HA:** update the App, take a backup, update EMHASS to 0.20.0 and check Health → EMHASS. With
+  `data_path` `/share/emhass`, expect naive-forecast runs and one automatic fit. Set `emhass_frame_ancestors` only if
+  an iframe card shows EMHASS's own page.
+- **Later:** `soc_floor` for a battery reserve ahead of Qilowatt sessions, designed separately after the corrected
+  baseline reports.
 
 ### 2026-11-20: EMHASS 0.18.9–0.18.11 (API token, 429), 0.6.1
 - **What changed in EMHASS:** 0.18.9 runs one optimisation at a time (429 + Retry-After) and refuses bad runtime values

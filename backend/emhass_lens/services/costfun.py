@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from emhass_lens.core.clock import iso, parse_iso
 from emhass_lens.domain.mpc import solver_budget as budget
 from emhass_lens.domain.mpc.compare import COSTFUNS, LABEL, costfun_of, plan_totals
-from emhass_lens.domain.mpc.ml_refusal import ml_refused
+from emhass_lens.domain.mpc.ml_refusal import ml_model_missing, ml_refused
 from emhass_lens.domain.mpc.model_steps import short_model
 from emhass_lens.runs.recorder import RunRefused
 from emhass_lens.scheduler.core import JobContext
@@ -183,8 +183,8 @@ class CostfunCompareService:
                 ctx.run.artifact(f"costfun:{method}", {**entry, "rows": None, "rows_count": len(entry["rows"])})
                 if short_model(response.body) is not None:
                     return out, response.body
-                if ml_refused(response.error_lines):
-                    break  # every method would be refused the same; the live run retries with the naive forecast
+                if ml_refused(response.error_lines) or ml_model_missing(response.error_lines):
+                    break  # every method would fail the same; the live run retries with the naive forecast
                 continue
             try:
                 last_run = await emhass.client.last_run()

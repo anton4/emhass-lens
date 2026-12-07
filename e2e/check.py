@@ -252,12 +252,20 @@ def main() -> int:
             load = {"load_power_forecast": [1500] * 800}
             patch(http, {"emhass": {"extra_runtime_params": {**load, "lp_solver_timeout": 0.001}}}, "e2e: time limit")
             limited = run_job(http, "emhass.mpc")
-            if version >= (0, 18, 7):
+            if (0, 18, 7) <= version < (0, 19, 0):
                 check(
                     "keeps the plan EMHASS found before its time limit (a feasible incumbent)",
                     limited["outcome"] == "ok",
                     limited["summary"] or limited["error"],
                 )
+            elif version >= (0, 19, 0):
+                # 0.19 no longer warm-starts HiGHS from the cached plan (#1364), so 1 ms finds no incumbent any more
+                check(
+                    "names the time limit when EMHASS finds no plan within it",
+                    limited["outcome"] == "error" and "time limit" in (limited["error"] or ""),
+                    limited["summary"] or limited["error"],
+                )
+            if version >= (0, 18, 7):
                 # fail a live run another way: a load list shorter than the horizon is refused before solving
                 short = {"load_power_forecast": [1500] * 4, "lp_solver_timeout": 180}
                 patch(http, {"emhass": {"extra_runtime_params": short}}, "e2e: short load list")
