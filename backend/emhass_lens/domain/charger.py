@@ -251,14 +251,16 @@ class ChargerObserved:
     current_limit_a: float | None
     state_raw: int | None
     target_soc: float | None
+    charge_mode: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def compare(decision: ChargerDecision, observed: ChargerObserved) -> dict[str, Any]:
+def compare(decision: ChargerDecision, observed: ChargerObserved, manual_option: str | None = None) -> dict[str, Any]:
     """Field-by-field agreement between a decision and what the charger entities show. The charging state is
-    reported but not judged: the charger takes its time to start, and the automation doesn't wait for it either."""
+    reported but not judged: the charger takes its time to start, and the automation doesn't wait for it either.
+    With `manual_option`, a target-SoC stop also expects the charge mode helper to show it."""
     rows = []
     if decision.target_current_a is not None:
         got = observed.current_limit_a
@@ -269,6 +271,11 @@ def compare(decision: ChargerDecision, observed: ChargerObserved) -> dict[str, A
         rows.append(
             {"field": "target_soc", "decided": 100, "observed": got, "same": got is not None and abs(got - 100) < 0.5}
         )
+        if manual_option is not None:
+            mode = observed.charge_mode
+            rows.append(
+                {"field": "charge_mode", "decided": manual_option, "observed": mode, "same": mode == manual_option}
+            )
     return {"agree": all(r["same"] for r in rows), "fields": rows, "charging_state": observed.state_raw}
 
 
@@ -319,7 +326,7 @@ def describe(decision: ChargerDecision) -> str:
         return f"nothing to do ({decision.why})"
     amps = decision.target_current_a
     what = {
-        "stop_soc": "press stop, limit 0 A, target SoC back to 100 %",
+        "stop_soc": "press stop, limit 0 A, mode Manual, target SoC back to 100 %",
         "start": f"press start, limit {amps} A",
         "set_current": f"limit {amps} A",
         "pause": "limit 0 A",

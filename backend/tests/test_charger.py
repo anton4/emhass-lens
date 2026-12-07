@@ -233,6 +233,11 @@ def test_compare_judges_the_limit_and_the_target_soc_only() -> None:
     assert [f["field"] for f in compare(stop, ChargerObserved(0.0, 1, 80.0))["fields"] if not f["same"]] == [
         "target_soc"
     ]
+    # live mode also checks that the stop switched the charge mode to Manual (the dry run's automation doesn't)
+    assert compare(stop, ChargerObserved(0.0, 1, 100.0, "Manual"), "Manual")["agree"] is True
+    missed = compare(stop, ChargerObserved(0.0, 1, 100.0, "EMHASS"), "Manual")
+    assert [f["field"] for f in missed["fields"] if not f["same"]] == ["charge_mode"]
+    assert [f["field"] for f in compare(d, ChargerObserved(8.0, 1, 80.0), "Manual")["fields"]] == ["current_limit_a"]
 
 
 def test_numbers_show_what_the_decision_was_made_from() -> None:
