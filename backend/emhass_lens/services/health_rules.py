@@ -431,6 +431,24 @@ def evaluate(c: Container, now: datetime) -> list[Problem]:
                 f"#/runs/{refused.get('run_id')}",
             )
         )
+    missing = x["ml"].model_missing_info()
+    if missing:
+        auto = settings.emhass.ml.fit_on_fault and x["mpc"].driver() == "app"
+        out.append(
+            Problem(
+                "ml.model_missing",
+                "warning",
+                "EMHASS has no usable ML load model",
+                f"{missing.get('reason')} Run #{missing.get('run_id')} planned with the naive load forecast "
+                "(yesterday's load) instead, and runs keep doing so until the model is fitted. EMHASS 0.20 keeps its "
+                "models in its private /data folder and signs them, so a model from an older version or from a "
+                "shared data_path (/share/emhass) has to be fitted again once.",
+                "EMHASS Lens fits it after the next live MPC run (at most every 6 hours)."
+                if auto
+                else "Run Fit under Health → ML load forecast.",
+                f"#/runs/{missing.get('run_id')}",
+            )
+        )
     outputs = x["outputs"]
     if (
         outputs.enabled()

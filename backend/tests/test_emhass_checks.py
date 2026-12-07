@@ -79,3 +79,12 @@ def test_no_export_needs_emhass_0_16_with_curtailment() -> None:
     assert "compute_curtailment" in no_curtailment.explanation
     too_old = by_key(run_checks({**BASE, "compute_curtailment": True}, "0.15.6", on, None))["no_export"]
     assert too_old.status == "warning"
+
+
+def test_versions_before_0_20_name_the_model_refit_and_0_20_is_supported() -> None:
+    settings = Settings()
+    for version in ("0.18.11", "0.19.0"):
+        check = by_key(run_checks(BASE, version, settings, None))["version"]
+        assert check.status == "ok" and "0.20.0" in check.explanation and "fitted again" in check.explanation
+    newest = by_key(run_checks(BASE, "v0.20.0", settings, None))["version"]
+    assert newest.status == "ok" and newest.explanation == "Supported."

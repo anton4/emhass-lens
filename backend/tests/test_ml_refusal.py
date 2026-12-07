@@ -10,12 +10,21 @@ from fastapi.testclient import TestClient
 
 from emhass_lens.clients.emhass import body_lines
 from emhass_lens.core.clock import FakeClock
-from emhass_lens.domain.mpc.ml_refusal import MAX_LEN, ml_refused
-from tests.test_model_steps import EMHASS, START, live, problem_keys, sent
+from emhass_lens.domain.mpc.ml_refusal import MAX_LEN, ml_model_missing, ml_refused
+from tests.test_model_steps import EMHASS, START, live, problem_keys, sent, wait_for_fit
 from tests.test_model_steps import world as world  # the fixture
 from tests.test_phase1 import run_job
 from tests.test_phase2 import live_client
-from tests.world import ML_REFUSAL, World, ml_refused_log, short_model_log, timed_out_log
+from tests.world import (
+    ML_REFUSAL,
+    MODEL_NOT_FOUND,
+    MODEL_UNTRUSTED,
+    World,
+    ml_refused_log,
+    model_missing_log,
+    short_model_log,
+    timed_out_log,
+)
 
 # --- the parser ---------------------------------------------------------------------------------------------------
 
@@ -150,5 +159,97 @@ def test_the_horizon_cap_learnt_from_an_older_emhass_is_ignored_from_0_18_8(tmp_
         assert ml.model_steps(clock.now()) is None
         assert ml.short_info(clock.now()) is None
         assert "ml.model_short" not in problem_keys(client)
+    finally:
+        client.__exit__(None, None, None)
+
+
+# --- EMHASS 0.20: no load model it can use (models live in /data and are signed) -----------------------------------
+
+
+@pytest.mark.parametrize(("kind", "text"), [("missing", MODEL_NOT_FOUND), ("untrusted", MODEL_UNTRUSTED)])
+def test_a_missing_or_untrusted_model_is_recognised(kind: str, text: str) -> None:
+    lines = [line for line in body_lines(json.dumps(model_missing_log(kind))) if "ERROR" in line]
+    assert ml_model_missing(lines) == text
+    assert ml_refused(lines) is None  # not a refused history: Health says something else
+    assert ml_model_missing([f"ERROR - emhass.web_server - {ML_REFUSAL}"]) is None
+    assert ml_model_missing([line for line in short_model_log(144, 233) if "ERROR" in line]) is None
+
+
+TOKEN = "a-test-token-of-32-characters-xx"
+
+
+def live20(tmp_path: Path, world: World, clock: FakeClock, **ml) -> TestClient:
+    """Live against EMHASS 0.20.0, which needs its API token."""
+    world.emhass_version, world.emhass_token = "0.20.0", TOKEN
+    emhass = {"base_url": EMHASS, "mode": "live", "mpc": {"auto": True}, "ml": ml, "api_token": TOKEN}
+    return live_client(tmp_path, world, clock, emhass=emhass)
+
+
+def test_without_a_usable_model_runs_plan_naive_until_a_fit(tmp_path: Path, world: World) -> None:
+    clock = FakeClock(START)
+    world.emhass_model_missing = "missing"
+    client = live20(tmp_path, world, clock, fit_on_fault=False)  # the automatic fit is tested below
+    try:
+        run = run_job(client, "emhass.mpc")
+        assert run["outcome"] == "ok", run
+        assert [p["load_forecast_method"] for p in sent(world)] == ["mlforecaster", "naive"]
+        assert f"with the naive load forecast (EMHASS has no usable ML load model: {MODEL_NOT_FOUND})" in run["summary"]
+        assert "ml.model_missing" in problem_keys(client)
+        assert "ml.history_refused" not in problem_keys(client)
+        ml = client.app.state.container.extras["ml"]  # type: ignore[attr-defined]
+        assert (ml.fault(clock.now()) or "").startswith("EMHASS has no usable load model")
+        assert [name for name, _ in world.emhass_actions].count("forecast-model-fit") == 0
+
+        assert run_job(client, "ml.fit")["outcome"] == "ok"
+        assert "ml.model_missing" not in problem_keys(client)
+        before = len(sent(world))
+        again = run_job(client, "emhass.mpc")
+        assert again["outcome"] == "ok" and "naive" not in again["summary"]
+        assert [p["load_forecast_method"] for p in sent(world)[before:]] == ["mlforecaster"]
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_without_a_usable_model_the_model_is_fitted_after_the_run(tmp_path: Path, world: World) -> None:
+    clock = FakeClock(START)
+    world.emhass_model_missing = "untrusted"
+    client = live20(tmp_path, world, clock)
+    try:
+        assert run_job(client, "emhass.mpc")["outcome"] == "ok"
+        fit = wait_for_fit(client)
+        assert fit["outcome"] == "ok" and fit["trigger"] == "event"
+        assert "EMHASS has no usable load model" in fit["summary"]
+        assert "ml.model_missing" not in problem_keys(client)
+        before = len(sent(world))
+        assert run_job(client, "emhass.mpc")["outcome"] == "ok"
+        assert [p["load_forecast_method"] for p in sent(world)[before:]] == ["mlforecaster"]
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_a_model_fitted_elsewhere_clears_the_warning(tmp_path: Path, world: World) -> None:
+    clock = FakeClock(START)
+    world.emhass_model_missing = "missing"
+    client = live20(tmp_path, world, clock, fit_on_fault=False)
+    try:
+        assert run_job(client, "emhass.mpc")["outcome"] == "ok"
+        assert "ml.model_missing" in problem_keys(client)
+        world.emhass_model_missing = None  # fitted in EMHASS's own UI
+        assert run_job(client, "emhass.mpc")["outcome"] == "ok"
+        assert "ml.model_missing" not in problem_keys(client)
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_a_failing_naive_retry_names_the_missing_model(tmp_path: Path, world: World) -> None:
+    clock = FakeClock(START)
+    world.emhass_model_missing = "missing"
+    world.action_status = "error"
+    client = live20(tmp_path, world, clock, fit_on_fault=False)
+    try:
+        run = run_job(client, "emhass.mpc")
+        assert run["outcome"] == "error"
+        assert run["error"].startswith(f"EMHASS has no usable ML load model ({MODEL_NOT_FOUND}); the retry with")
+        assert len(sent(world)) == 2
     finally:
         client.__exit__(None, None, None)
